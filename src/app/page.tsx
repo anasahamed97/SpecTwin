@@ -19,7 +19,7 @@ export default function Home() {
             </div>
           </div>
           <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 font-mono text-xs text-slate-300">
-            Stage 2 · Core Intelligence
+            Stage 3 · Requirement Review
           </span>
         </div>
       </header>

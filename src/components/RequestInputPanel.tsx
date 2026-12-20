@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnalysisLoadingSteps } from "@/components/AnalysisLoadingSteps";
-import { RequirementsList } from "@/components/RequirementsList";
+import { ReviewPanels } from "@/components/ReviewPanels";
 import {
   DEMO_ORIGINAL_REQUEST,
   DEMO_PROJECT_NAME,
@@ -130,6 +130,32 @@ export function RequestInputPanel() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void runAnalysis();
+  }
+
+  function handleToggleDecisionResolved(decisionId: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        missingDecisions: prev.missingDecisions.map((dec) =>
+          dec.id === decisionId ? { ...dec, resolved: !dec.resolved } : dec
+        ),
+      };
+    });
+  }
+
+  function handleToggleDeliverableCompleted(deliverableId: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        deliverables: prev.deliverables.map((del) =>
+          del.id === deliverableId
+            ? { ...del, completed: !del.completed }
+            : del
+        ),
+      };
+    });
   }
 
   const confirmedCount =
@@ -389,7 +415,11 @@ export function RequestInputPanel() {
                 </div>
               </section>
 
-              <RequirementsList requirements={analysis.requirements} />
+              <ReviewPanels
+                analysis={analysis}
+                onToggleDecisionResolved={handleToggleDecisionResolved}
+                onToggleDeliverableCompleted={handleToggleDeliverableCompleted}
+              />
             </div>
           )}
         </div>
