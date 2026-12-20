@@ -3,15 +3,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { selectPreferredVoice } from "@/lib/voice/voiceHelpers";
 
-export type SpeechSessionId = "questions" | "brief" | null;
+export type SpeechSessionId =
+  | "overview"
+  | "requirements"
+  | "ambiguities"
+  | "missingDecisions"
+  | "deliverables"
+  | "questions"
+  | "brief"
+  | null;
+
 export type SpeechStatus = "idle" | "speaking" | "paused";
+export type SpeechRate = 0.9 | 1 | 1.25;
+
+export const SPEECH_RATE_OPTIONS: ReadonlyArray<SpeechRate> = [0.9, 1, 1.25];
+
+export const SPEECH_SESSION_LABELS: Record<
+  Exclude<SpeechSessionId, null>,
+  string
+> = {
+  overview: "Overview summary",
+  requirements: "Requirements",
+  ambiguities: "Ambiguities",
+  missingDecisions: "Missing decisions",
+  deliverables: "Deliverables",
+  questions: "Client questions",
+  brief: "Project brief",
+};
 
 interface SpeechControllerState {
   isSupported: boolean;
   activeSessionId: SpeechSessionId;
+  activeLabel: string | null;
   status: SpeechStatus;
+  rate: SpeechRate;
   error: string | null;
-  speak: (sessionId: Exclude<SpeechSessionId, null>, chunks: string[]) => void;
+  speak: (
+    sessionId: Exclude<SpeechSessionId, null>,
+    chunks: string[],
+    rateOverride?: SpeechRate
+  ) => void;
+  setRate: (nextRate: SpeechRate) => void;
   pause: () => void;
   resume: () => void;
   stop: () => void;
@@ -23,12 +55,14 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   const [isSupported, setIsSupported] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<SpeechSessionId>(null);
   const [status, setStatus] = useState<SpeechStatus>("idle");
+  const [rate, setRateState] = useState<SpeechRate>(1);
   const [error, setError] = useState<string | null>(null);
 
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const runTokenRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
+  const rateRef = useRef<SpeechRate>(1);
 
   const clearScheduledTimer = useCallback(() => {
     if (timerRef.current) {
@@ -40,7 +74,7 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   const stop = useCallback(() => {
     runTokenRef.current += 1;
     clearScheduledTimer();
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (typeof window !== "undefined" && Boolean(window.speechSynthesis)) {
       try {
         window.speechSynthesis.cancel();
       } catch {
@@ -52,6 +86,11 @@ export function useSpeechSynthesisController(): SpeechControllerState {
       setStatus("idle");
     }
   }, [clearScheduledTimer]);
+
+  const setRate = useCallback((nextRate: SpeechRate) => {
+    rateRef.current = nextRate;
+    setRateState(nextRate);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -103,10 +142,14 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   }, [clearScheduledTimer]);
 
   const speak = useCallback(
-    (sessionId: Exclude<SpeechSessionId, null>, chunks: string[]) => {
+    (
+      sessionId: Exclude<SpeechSessionId, null>,
+      chunks: string[],
+      rateOverride?: SpeechRate
+    ) => {
       if (
         typeof window === "undefined" ||
-        !("speechSynthesis" in window) ||
+        !window.speechSynthesis ||
         typeof window.SpeechSynthesisUtterance !== "function"
       ) {
         setError("Read-aloud is not supported in this browser.");
@@ -117,6 +160,11 @@ export function useSpeechSynthesisController(): SpeechControllerState {
       if (cleanChunks.length === 0) {
         setError("There is no content to read aloud.");
         return;
+      }
+
+      if (rateOverride !== undefined) {
+        rateRef.current = rateOverride;
+        setRateState(rateOverride);
       }
 
       // Cancel any previous session before starting the new one
@@ -155,6 +203,7 @@ export function useSpeechSynthesisController(): SpeechControllerState {
         index += 1;
 
         const utterance = new window.SpeechSynthesisUtterance(chunk);
+        utterance.rate = rateRef.current;
         if (preferredVoice) {
           utterance.voice = preferredVoice;
           utterance.lang = preferredVoice.lang;
@@ -172,7 +221,6 @@ export function useSpeechSynthesisController(): SpeechControllerState {
 
         utterance.onerror = (event) => {
           if (runTokenRef.current !== myToken || !mountedRef.current) return;
-          // Ignore intentional cancellations triggered by Stop / new session
           if (event?.error === "canceled" || event?.error === "interrupted") {
             return;
           }
@@ -198,7 +246,7 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   const pause = useCallback(() => {
     if (
       typeof window !== "undefined" &&
-      "speechSynthesis" in window &&
+      Boolean(window.speechSynthesis) &&
       status === "speaking"
     ) {
       try {
@@ -213,7 +261,7 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   const resume = useCallback(() => {
     if (
       typeof window !== "undefined" &&
-      "speechSynthesis" in window &&
+      Boolean(window.speechSynthesis) &&
       status === "paused"
     ) {
       try {
@@ -228,9 +276,14 @@ export function useSpeechSynthesisController(): SpeechControllerState {
   return {
     isSupported,
     activeSessionId,
+    activeLabel: activeSessionId
+      ? SPEECH_SESSION_LABELS[activeSessionId]
+      : null,
     status,
+    rate,
     error,
     speak,
+    setRate,
     pause,
     resume,
     stop,

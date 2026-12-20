@@ -113,7 +113,7 @@ test("complete SpecTwin workspace workflow (mocked API, editing, brief copy, per
   // 1-2. Open workspace at desktop viewport
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await expect(page.getByText("SpecTwin")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "SpecTwin" })).toBeVisible();
 
   // 3-5. Paste request, click Analyse, confirm mocked analysis appears
   await page.getByLabel("Project Name").fill("E-Commerce Storefront");
@@ -122,6 +122,10 @@ test("complete SpecTwin workspace workflow (mocked API, editing, brief copy, per
     .fill(MOCK_ANALYSIS.data.project.originalRequest);
   await page.getByRole("button", { name: "Analyse Request" }).click();
 
+  await expect(
+    page.getByTestId("overview-summary-sentence")
+  ).toBeVisible();
+  await page.getByRole("tab", { name: /Requirements/i }).click();
   await expect(
     page.getByText("Users should be able to register").first()
   ).toBeVisible();
@@ -211,6 +215,7 @@ test("complete SpecTwin workspace workflow (mocked API, editing, brief copy, per
   await expect(
     page.getByText("Restored your previous session from this browser.")
   ).toBeVisible();
+  await page.getByRole("tab", { name: /Requirements/i }).click();
   await expect(
     page.getByText("Users must register with email and password")
   ).toBeVisible();

@@ -263,11 +263,22 @@ test.describe("Voice output (mocked speechSynthesis)", () => {
       page.getByRole("tab", { name: /Client Questions/i })
     ).toBeVisible();
 
+    // 0. Overview Listen button launches floating mini player with speed selector
+    await page.getByRole("button", { name: "Listen" }).click();
+    await expect(page.getByTestId("speech-mini-player")).toBeVisible();
+    await page.getByLabel("Playback speed").selectOption("1.25");
+    await page.getByTestId("speech-mini-player").getByRole("button", { name: "Stop" }).click();
+    await expect(page.getByTestId("speech-mini-player")).toHaveCount(0);
+
     // 1. Read questions aloud
     await page.getByRole("tab", { name: /Client Questions/i }).click();
     await page.getByRole("button", { name: "Read questions aloud" }).click();
-    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Pause" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Stop" })
+    ).toBeVisible();
 
     let speechLog = await page.evaluate(
       () =>
@@ -282,13 +293,17 @@ test.describe("Voice output (mocked speechSynthesis)", () => {
           }
         ).__speechLog
     );
-    expect(speechLog.spoken[0]).toBe("Which payment gateway should be used?");
+    expect(speechLog.spoken).toContain("Which payment gateway should be used?");
 
     // 2. Pause & Resume
-    await page.getByRole("button", { name: "Pause" }).click();
-    await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
-    await page.getByRole("button", { name: "Resume" }).click();
-    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Pause" }).click();
+    await expect(
+      page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Resume" })
+    ).toBeVisible();
+    await page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Resume" }).click();
+    await expect(
+      page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Pause" })
+    ).toBeVisible();
 
     // 3. Changing tabs cancels active speech
     const cancelsBeforeTab = await page.evaluate(
@@ -337,7 +352,7 @@ test.describe("Voice output (mocked speechSynthesis)", () => {
     expect(newlySpoken).toContain("Project Brief: Voice Test Store");
 
     // 5. Stop cancels speech
-    await page.getByRole("button", { name: "Stop" }).click();
+    await page.getByRole("group", { name: "Read-aloud playback controls" }).getByRole("button", { name: "Stop" }).click();
     await expect(
       page.getByRole("button", { name: "Read brief aloud" })
     ).toBeVisible();

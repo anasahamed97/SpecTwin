@@ -102,20 +102,37 @@ test("sample selector fills textarea, summary bar matches analysis, and evidence
     "patient registration"
   );
 
-  // 2. Analyse and verify summary bar values match
+  // 2. Analyse and verify Overview is default tab + summary bar values match
   await page.getByRole("button", { name: "Analyse Request" }).click();
+  await expect(
+    page.getByRole("tab", { name: "Overview" })
+  ).toHaveAttribute("aria-selected", "true");
   await expect(
     page.getByTestId("summary-evidence-verified")
   ).toContainText("Evidence verified 2/2");
+  await expect(
+    page.getByTestId("overview-summary-sentence")
+  ).toContainText("We found 2 requirements: 1 is clear, 1 needs clarification.");
 
-  const summary = page.getByRole("region", { name: "Analysis summary" });
-  await expect(summary).toContainText("gemini-3.5-flash-lite");
-  await expect(summary).toContainText("1.5s");
+  await expect(page.getByText("gemini-3.5-flash-lite")).toBeVisible();
+  await expect(page.getByText("1.5s")).toBeVisible();
+
+  // 2b. Copy all questions for the client copies expected email body
+  await page.getByRole("button", { name: "Copy all questions for the client" }).click();
+  await expect(
+    page.getByText("Client questions email copied to clipboard.")
+  ).toBeVisible();
+
+  // 2c. Jump link from Overview to Requirements works
+  await page.getByRole("button", { name: /Clear \(Confirmed\)/i }).click();
+  await expect(
+    page.getByRole("tab", { name: /Requirements/i })
+  ).toHaveAttribute("aria-selected", "true");
 
   // 3. Hovering REQ-001 highlights exact quote in original request preview
   const req001 = page.locator("article").filter({ hasText: "REQ-001" }).first();
   await req001.hover();
-  await expect(page.getByTestId("evidence-highlight-mark")).toHaveText(
+  await expect(page.getByTestId("evidence-highlight-mark").first()).toHaveText(
     "patient registration"
   );
 

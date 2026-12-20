@@ -114,11 +114,14 @@ export function ProjectBriefPanel({
       .filter((line) => line.length > 0);
 
   return (
-    <section className="mx-auto max-w-3xl space-y-5">
-      {/* Sticky document action bar */}
-      <div className="sticky top-2 z-10 flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-raised)]/95 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+    <section className="animate-spectwin-in mx-auto max-w-3xl space-y-5 pb-20 sm:pb-8">
+      {/* Sticky document action bar (desktop top, mobile friendly) */}
+      <div
+        className="sticky top-16 z-10 flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)]/95 p-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between"
+        style={{ boxShadow: "var(--shadow-card)" }}
+      >
         <div>
-          <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+          <h3 className="text-base font-semibold text-[var(--ink)]">
             Editable Project Brief
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
@@ -165,7 +168,7 @@ export function ProjectBriefPanel({
       </div>
 
       {speech?.error && (
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs font-medium text-[var(--missing-text)]">
           {speech.error}
         </p>
       )}
@@ -174,10 +177,10 @@ export function ProjectBriefPanel({
         <div
           role="status"
           aria-live="polite"
-          className={`animate-spectwin-in rounded-[var(--radius-control)] border px-4 py-2.5 text-xs font-medium ${
+          className={`animate-spectwin-in rounded-xl border px-4 py-2.5 text-xs font-medium ${
             toast.type === "success"
-              ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]"
-              : "border-[var(--missing-border)] bg-[var(--missing-bg)] text-[var(--missing)]"
+              ? "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)] text-[var(--confirmed-text)]"
+              : "border-[var(--missing-border)] bg-[var(--missing-tint)] text-[var(--missing-text)]"
           }`}
         >
           {toast.message}
@@ -185,7 +188,10 @@ export function ProjectBriefPanel({
       )}
 
       {/* Document editor card */}
-      <div className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-raised)]">
+      <div
+        className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-card-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)]"
+        style={{ boxShadow: "var(--shadow-card)" }}
+      >
         <div className="p-5">
           <label
             htmlFor="brief-overview"
@@ -198,7 +204,7 @@ export function ProjectBriefPanel({
             rows={3}
             value={analysis.brief.overview}
             onChange={(e) => onUpdateBrief({ overview: e.target.value })}
-            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
@@ -217,7 +223,7 @@ export function ProjectBriefPanel({
               onUpdateBrief({ objectives: textToLines(e.target.value) })
             }
             placeholder="Enter each objective on a new line..."
-            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
@@ -238,7 +244,7 @@ export function ProjectBriefPanel({
               })
             }
             placeholder="Enter each technical constraint on a new line..."
-            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
@@ -262,13 +268,16 @@ export function ProjectBriefPanel({
               })
             }
             placeholder="Enter each assumption on a new line..."
-            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Document preview */}
-      <div className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-5">
+      <div
+        className="rounded-[var(--radius-card-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5"
+        style={{ boxShadow: "var(--shadow-card)" }}
+      >
         <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             Live 9-Section Markdown Brief
@@ -277,7 +286,7 @@ export function ProjectBriefPanel({
             {markdown.length.toLocaleString()} chars
           </span>
         </div>
-        <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-6 text-[var(--text-secondary)]">
+        <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--bg-page)] p-4 font-mono text-xs leading-6 text-[var(--text-secondary)]">
           {markdown}
         </pre>
       </div>

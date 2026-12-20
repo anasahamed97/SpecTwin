@@ -29,7 +29,7 @@ export function SpeechPlaybackControls({
         <button
           type="button"
           onClick={onPause}
-          className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-700"
+          className="inline-flex min-h-[38px] sm:min-h-[34px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-soft)]"
         >
           Pause
         </button>
@@ -37,7 +37,7 @@ export function SpeechPlaybackControls({
         <button
           type="button"
           onClick={onResume}
-          className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-blue-500/60 bg-blue-600/20 px-3 py-1 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-600/30"
+          className="inline-flex min-h-[38px] sm:min-h-[34px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
         >
           Resume
         </button>
@@ -45,7 +45,7 @@ export function SpeechPlaybackControls({
       <button
         type="button"
         onClick={onStop}
-        className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-red-800/70 bg-red-950/50 px-3 py-1 text-xs font-medium text-red-200 transition-colors hover:bg-red-900/60"
+        className="inline-flex min-h-[38px] sm:min-h-[34px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--missing-border)] bg-[var(--missing-tint)] px-3 py-1 text-xs font-medium text-[var(--missing-text)] transition-colors hover:bg-red-100"
       >
         Stop
       </button>

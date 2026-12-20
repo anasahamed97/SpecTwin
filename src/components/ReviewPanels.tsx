@@ -1,15 +1,31 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { OverviewPanel } from "@/components/OverviewPanel";
 import { ProjectBriefPanel } from "@/components/ProjectBriefPanel";
 import { RequirementsList } from "@/components/RequirementsList";
+import { SpeechMiniPlayer } from "@/components/SpeechMiniPlayer";
 import { SpeechPlaybackControls } from "@/components/SpeechPlaybackControls";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  SectionHeader,
+} from "@/components/ui/primitives";
 import { generateBriefMarkdown } from "@/lib/brief/generateBriefMarkdown";
+import {
+  buildAmbiguitiesSpeechChunks,
+  buildDeliverablesSpeechChunks,
+  buildMissingDecisionsSpeechChunks,
+  buildOverviewSpeechChunks,
+  buildRequirementsSpeechChunks,
+} from "@/lib/brief/overviewBuilders";
 import {
   AnalysisResult,
   DeliverableSourceType,
   PriorityLevel,
   ProjectBrief,
+  Requirement,
   RequirementCategory,
   RequirementClassification,
 } from "@/lib/schemas/analysis";
@@ -20,7 +36,8 @@ import {
   markdownToSpeechText,
 } from "@/lib/voice/voiceHelpers";
 
-type ReviewTab =
+export type ReviewTab =
+  | "overview"
   | "requirements"
   | "ambiguities"
   | "contradictions"
@@ -29,14 +46,22 @@ type ReviewTab =
   | "deliverables"
   | "brief";
 
-const PRIORITY_BADGE_STYLES: Record<PriorityLevel, string> = {
-  High: "border-red-700/60 bg-red-950/50 text-red-300",
-  Medium: "border-amber-700/60 bg-amber-950/50 text-amber-300",
-  Low: "border-slate-700 bg-slate-800 text-slate-300",
+const PRIORITY_TONE: Record<PriorityLevel, "missing" | "unclear" | "neutral"> = {
+  High: "missing",
+  Medium: "unclear",
+  Low: "neutral",
 };
+
+interface ReviewMeta {
+  modelUsed: string;
+  fallbackUsed: boolean;
+  totalDurationMs?: number;
+}
 
 interface ReviewPanelsProps {
   analysis: AnalysisResult;
+  meta: ReviewMeta | null;
+  isDemoMode: boolean;
   speechCancelSignal?: number;
   activeHighlightQuote?: string | null;
   onHighlightQuote?: (quote: string | null) => void;
@@ -80,6 +105,8 @@ interface ReviewPanelsProps {
 
 export function ReviewPanels({
   analysis,
+  meta,
+  isDemoMode,
   speechCancelSignal = 0,
   activeHighlightQuote = null,
   onHighlightQuote,
@@ -99,7 +126,7 @@ export function ReviewPanels({
   onRemoveDeliverable,
   onUpdateBrief,
 }: ReviewPanelsProps) {
-  const [activeTab, setActiveTab] = useState<ReviewTab>("requirements");
+  const [activeTab, setActiveTab] = useState<ReviewTab>("overview");
   const speech = useSpeechSynthesisController();
   const stopSpeech = speech.stop;
 
@@ -117,14 +144,12 @@ export function ReviewPanels({
   const spokenQuestionsFingerprintRef = useRef<string | null>(null);
   const spokenBriefRef = useRef<string | null>(null);
 
-  // Stop speech when parent signals New analysis / Analyse
   useEffect(() => {
     if (speechCancelSignal > 0) {
       stopSpeech();
     }
   }, [speechCancelSignal, stopSpeech]);
 
-  // Stop speech if the currently read questions or brief are edited mid-playback
   useEffect(() => {
     if (
       speech.activeSessionId === "questions" &&
@@ -147,6 +172,41 @@ export function ReviewPanels({
     }
   }, [briefMarkdown, speech.activeSessionId, stopSpeech]);
 
+  const tabs: Array<{ id: ReviewTab; label: string; count?: number }> = [
+    { id: "overview", label: "Overview" },
+    {
+      id: "requirements",
+      label: "Requirements",
+      count: analysis.requirements.length,
+    },
+    {
+      id: "ambiguities",
+      label: "Ambiguities",
+      count: analysis.ambiguities.length,
+    },
+    {
+      id: "contradictions",
+      label: "Contradictions",
+      count: analysis.contradictions.length,
+    },
+    {
+      id: "missingDecisions",
+      label: "Missing Decisions",
+      count: analysis.missingDecisions.length,
+    },
+    {
+      id: "questions",
+      label: "Client Questions",
+      count: analysis.clarificationQuestions.length,
+    },
+    {
+      id: "deliverables",
+      label: "Deliverables",
+      count: analysis.deliverables.length,
+    },
+    { id: "brief", label: "Project Brief" },
+  ];
+
   function handleTabChange(nextTab: ReviewTab) {
     if (nextTab !== activeTab) {
       stopSpeech();
@@ -156,6 +216,51 @@ export function ReviewPanels({
       setActiveTab(nextTab);
       onActiveTabChange?.(nextTab);
     }
+  }
+
+  function handleTabKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      handleTabChange(tabs[(index + 1) % tabs.length].id);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      handleTabChange(tabs[(index - 1 + tabs.length) % tabs.length].id);
+    }
+  }
+
+  function handleListenOverview() {
+    speech.speak("overview", buildOverviewSpeechChunks(analysis));
+  }
+
+  function handleReadRequirementsAloud(visibleRequirements: Requirement[]) {
+    speech.speak(
+      "requirements",
+      buildRequirementsSpeechChunks(visibleRequirements)
+    );
+  }
+
+  function handleReadAmbiguitiesAloud() {
+    speech.speak(
+      "ambiguities",
+      buildAmbiguitiesSpeechChunks(analysis.ambiguities)
+    );
+  }
+
+  function handleReadMissingDecisionsAloud() {
+    speech.speak(
+      "missingDecisions",
+      buildMissingDecisionsSpeechChunks(analysis.missingDecisions)
+    );
+  }
+
+  function handleReadDeliverablesAloud() {
+    speech.speak(
+      "deliverables",
+      buildDeliverablesSpeechChunks(analysis.deliverables)
+    );
   }
 
   function handleReadQuestionsAloud() {
@@ -194,43 +299,6 @@ export function ReviewPanels({
   const [newDelSourceType, setNewDelSourceType] =
     useState<DeliverableSourceType>("Suggested");
 
-  const tabs: Array<{ id: ReviewTab; label: string; count?: number }> = [
-    {
-      id: "requirements",
-      label: "Requirements",
-      count: analysis.requirements.length,
-    },
-    {
-      id: "ambiguities",
-      label: "Ambiguities",
-      count: analysis.ambiguities.length,
-    },
-    {
-      id: "contradictions",
-      label: "Contradictions",
-      count: analysis.contradictions.length,
-    },
-    {
-      id: "missingDecisions",
-      label: "Missing Decisions",
-      count: analysis.missingDecisions.length,
-    },
-    {
-      id: "questions",
-      label: "Client Questions",
-      count: analysis.clarificationQuestions.length,
-    },
-    {
-      id: "deliverables",
-      label: "Deliverables",
-      count: analysis.deliverables.length,
-    },
-    {
-      id: "brief",
-      label: "Project Brief",
-    },
-  ];
-
   function handleAddQuestionSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!newQText.trim()) return;
@@ -257,13 +325,14 @@ export function ReviewPanels({
 
   return (
     <div className="space-y-5">
-      <div className="sticky top-0 z-10 -mx-1 bg-[var(--bg-base)]/95 px-1 pb-2.5 pt-1 backdrop-blur">
+      {/* Sticky horizontally scrollable tab bar */}
+      <div className="sticky top-0 z-20 -mx-1 bg-[var(--bg-page)]/95 px-1 pb-2 pt-2 backdrop-blur-md">
         <div
           role="tablist"
           aria-label="Analysis review sections"
-          className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] pb-2.5"
+          className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[var(--border-default)] pb-2.5"
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, index) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -272,10 +341,11 @@ export function ReviewPanels({
                 type="button"
                 aria-selected={isActive}
                 onClick={() => handleTabChange(tab.id)}
-                className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
                   isActive
-                    ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--info)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-raised)] text-[var(--text-muted)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
+                    ? "border-[var(--ink)] bg-[var(--ink)] text-white shadow-sm"
+                    : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--ink)]"
                 }`}
               >
                 <span>{tab.label}</span>
@@ -283,8 +353,8 @@ export function ReviewPanels({
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
                       isActive
-                        ? "bg-blue-500/25 text-blue-100"
-                        : "bg-slate-800 text-[var(--text-secondary)]"
+                        ? "bg-white/20 text-white"
+                        : "bg-[var(--bg-soft)] text-[var(--text-secondary)]"
                     }`}
                   >
                     {tab.count}
@@ -296,15 +366,31 @@ export function ReviewPanels({
         </div>
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-1 top-1 h-[40px] w-8 bg-gradient-to-l from-[var(--bg-base)] to-transparent sm:hidden"
+          className="pointer-events-none absolute right-1 top-2 h-[42px] w-8 bg-gradient-to-l from-[var(--bg-page)] to-transparent sm:hidden"
         />
       </div>
+
+      {activeTab === "overview" && (
+        <OverviewPanel
+          analysis={analysis}
+          meta={meta}
+          isDemoMode={isDemoMode}
+          speechSupported={speech.isSupported}
+          isSpeakingOverview={
+            speech.activeSessionId === "overview" && speech.status !== "idle"
+          }
+          onListenOverview={handleListenOverview}
+          onJumpToTab={handleTabChange}
+        />
+      )}
 
       {activeTab === "requirements" && (
         <RequirementsList
           requirements={analysis.requirements}
           activeHighlightQuote={activeHighlightQuote}
           onHighlightQuote={onHighlightQuote}
+          speechSupported={speech.isSupported}
+          onReadAloud={handleReadRequirementsAloud}
           onEditRequirement={onEditRequirement}
           onChangeClassification={onChangeRequirementClassification}
           onAddRequirement={onAddRequirement}
@@ -313,64 +399,66 @@ export function ReviewPanels({
       )}
 
       {activeTab === "ambiguities" && (
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-base font-semibold text-slate-100">
-              Detected Ambiguities
-            </h3>
-            <p className="text-xs text-slate-400">
-              Vague or subjective terms merged from AI analysis and
-              deterministic keyword checks.
-            </p>
-          </div>
+        <section className="animate-spectwin-in space-y-4">
+          <SectionHeader
+            title="Detected Ambiguities"
+            description="Vague or subjective terms flagged from AI analysis and deterministic checks."
+            actions={
+              speech.isSupported && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={analysis.ambiguities.length === 0}
+                  onClick={handleReadAmbiguitiesAloud}
+                >
+                  Read aloud
+                </Button>
+              )
+            }
+          />
 
           {analysis.ambiguities.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-              No vague or ambiguous expressions detected in this request.
-            </div>
+            <EmptyState
+              title="No vague expressions detected"
+              description="This request did not trigger any ambiguity warnings."
+            />
           ) : (
             <div className="space-y-3">
               {analysis.ambiguities.map((amb) => (
                 <article
                   key={amb.id}
-                  className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
+                  className="rounded-[var(--radius-card)] border border-[var(--border-default)] border-l-4 border-l-[var(--unclear)] bg-[var(--bg-surface)] p-4 sm:p-5"
+                  style={{ boxShadow: "var(--shadow-card)" }}
                 >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-amber-300">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-[var(--unclear-text)]">
                         {amb.id}
                       </span>
-                      <span className="rounded-md border border-amber-700/60 bg-amber-950/40 px-2.5 py-0.5 font-mono text-xs text-amber-200">
-                        &ldquo;{amb.phrase}&rdquo;
-                      </span>
+                      <Badge tone="unclear">&ldquo;{amb.phrase}&rdquo;</Badge>
                     </div>
                     {amb.relatedRequirementId && (
-                      <span className="font-mono text-xs text-slate-400">
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
                         Related: {amb.relatedRequirementId}
                       </span>
                     )}
                   </div>
 
-                  <dl className="mt-2 space-y-2 text-xs">
-                    <div>
-                      <dt className="font-semibold text-slate-300">
-                        Why it is ambiguous
+                  <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div className="rounded-xl bg-[var(--bg-page)] p-3">
+                      <dt className="font-semibold text-[var(--ink)]">
+                        Why it&apos;s vague
                       </dt>
-                      <dd className="mt-0.5 text-slate-400">{amb.reason}</dd>
-                    </div>
-                    <div>
-                      <dt className="font-semibold text-slate-300">
-                        Information needed
-                      </dt>
-                      <dd className="mt-0.5 text-slate-400">
-                        {amb.informationNeeded}
+                      <dd className="mt-1 leading-relaxed text-[var(--text-secondary)]">
+                        {amb.reason}
                       </dd>
                     </div>
-                    <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-                      <dt className="font-semibold text-blue-300">
-                        Suggested clarification
+                    <div className="rounded-xl bg-[var(--accent-tint)]/60 p-3">
+                      <dt className="font-semibold text-[var(--accent-hover)]">
+                        What to ask
                       </dt>
-                      <dd className="mt-0.5 text-slate-300">
+                      <dd className="mt-1 leading-relaxed text-[var(--ink)]">
                         {amb.suggestedClarification}
                       </dd>
                     </div>
@@ -383,41 +471,39 @@ export function ReviewPanels({
       )}
 
       {activeTab === "contradictions" && (
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-base font-semibold text-slate-100">
-              Potential Contradictions
-            </h3>
-            <p className="text-xs text-slate-400">
-              Conflicting statements flagged for human verification.
-            </p>
-          </div>
+        <section className="animate-spectwin-in space-y-4">
+          <SectionHeader
+            title="Potential Contradictions"
+            description="Conflicting statements flagged for human verification."
+          />
 
           {analysis.contradictions.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-              No contradictory requirements detected.
-            </div>
+            <EmptyState
+              title="No contradictory requirements detected"
+              description="Everything in this request looks internally consistent."
+            />
           ) : (
             <div className="space-y-3">
               {analysis.contradictions.map((con) => (
                 <article
                   key={con.id}
-                  className="rounded-xl border border-amber-800/50 bg-slate-900/70 p-4"
+                  className="rounded-[var(--radius-card)] border border-[var(--unclear-border)] border-l-4 border-l-[var(--missing)] bg-[var(--bg-surface)] p-4 sm:p-5"
+                  style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-red-300">
+                      <span className="font-mono text-xs font-semibold text-[var(--missing-text)]">
                         {con.id}
                       </span>
-                      <span className="rounded-full border border-amber-700/60 bg-amber-950/50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                      <Badge tone="unclear">
                         Suggestion: requires human review
-                      </span>
+                      </Badge>
                     </div>
-                    <span className="font-mono text-xs text-slate-400">
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
                       {con.requirementIds.join(" vs ")}
                     </span>
                   </div>
-                  <p className="text-sm leading-relaxed text-slate-300">
+                  <p className="text-sm leading-relaxed text-[var(--ink)]">
                     {con.explanation}
                   </p>
                 </article>
@@ -428,73 +514,81 @@ export function ReviewPanels({
       )}
 
       {activeTab === "missingDecisions" && (
-        <section className="space-y-3">
-          <div>
-            <h3 className="text-base font-semibold text-slate-100">
-              Missing Decisions
-            </h3>
-            <p className="text-xs text-slate-400">
-              Unspecified decisions required before implementation. Resolved
-              decisions remain visible in the Project Brief marked as resolved.
-            </p>
-          </div>
+        <section className="animate-spectwin-in space-y-4">
+          <SectionHeader
+            title="Missing Decisions"
+            description="Open choices left unspecified by the client. Resolved items remain clearly marked in the Project Brief."
+            actions={
+              speech.isSupported && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={analysis.missingDecisions.length === 0}
+                  onClick={handleReadMissingDecisionsAloud}
+                >
+                  Read aloud
+                </Button>
+              )
+            }
+          />
 
           {analysis.missingDecisions.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-              No missing decisions identified.
-            </div>
+            <EmptyState
+              title="No missing decisions identified"
+              description="All major decisions appear to be covered."
+            />
           ) : (
             <div className="space-y-2.5">
               {analysis.missingDecisions.map((dec) => (
                 <div
                   key={dec.id}
-                  className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`flex flex-col gap-3 rounded-[var(--radius-card)] border p-4 sm:flex-row sm:items-center sm:justify-between ${
                     dec.resolved
-                      ? "border-emerald-800/50 bg-emerald-950/20"
-                      : "border-slate-800 bg-slate-900/70"
+                      ? "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)]/55"
+                      : "border-[var(--border-default)] bg-[var(--bg-surface)]"
                   }`}
+                  style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-blue-300">
+                      <span className="font-mono text-xs font-semibold text-[var(--accent-hover)]">
                         {dec.id}
                       </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                          PRIORITY_BADGE_STYLES[dec.priority]
-                        }`}
-                      >
-                        {dec.priority}
-                      </span>
+                      <Badge tone={PRIORITY_TONE[dec.priority]}>
+                        {dec.priority} Priority
+                      </Badge>
                       {dec.relatedRequirementId && (
-                        <span className="font-mono text-xs text-slate-400">
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
                           Related: {dec.relatedRequirementId}
                         </span>
                       )}
                     </div>
                     <p
-                      className={`text-sm ${
+                      className={`text-sm font-medium ${
                         dec.resolved
-                          ? "text-slate-400 line-through"
-                          : "text-slate-100"
+                          ? "text-[var(--text-muted)] line-through"
+                          : "text-[var(--ink)]"
                       }`}
                     >
                       {dec.description}
                     </p>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    variant={dec.resolved ? "secondary" : "primary"}
+                    size="sm"
                     onClick={() => onToggleDecisionResolved(dec.id)}
                     aria-pressed={dec.resolved}
-                    className={`min-h-[36px] shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={
                       dec.resolved
-                        ? "border-emerald-700/60 bg-emerald-900/40 text-emerald-200 hover:bg-emerald-900/60"
-                        : "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                    }`}
+                        ? "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)] text-[var(--confirmed-text)]"
+                        : ""
+                    }
                   >
                     {dec.resolved ? "Resolved ✓" : "Mark Resolved"}
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -503,51 +597,53 @@ export function ReviewPanels({
       )}
 
       {activeTab === "questions" && (
-        <section className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-slate-100">
-                Client Clarification Questions
-              </h3>
-              <p className="text-xs text-slate-400">
-                Edit, reprioritise, add, or remove questions. Sorted High, then
-                Medium, then Low.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {speech.isSupported &&
-                (speech.activeSessionId === "questions" &&
-                speech.status !== "idle" ? (
-                  <SpeechPlaybackControls
-                    status={speech.status}
-                    onPause={speech.pause}
-                    onResume={speech.resume}
-                    onStop={() => {
-                      spokenQuestionsFingerprintRef.current = null;
-                      speech.stop();
-                    }}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleReadQuestionsAloud}
-                    disabled={analysis.clarificationQuestions.length === 0}
-                    className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Read questions aloud
-                  </button>
-                ))}
-              <button
-                type="button"
-                onClick={() => setShowAddQuestion((prev) => !prev)}
-                className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-blue-500/50 bg-blue-600/20 px-3 py-1.5 text-xs font-medium text-blue-200 hover:bg-blue-600/30"
-              >
-                {showAddQuestion ? "Cancel" : "+ Add Question"}
-              </button>
-            </div>
-          </div>
+        <section className="animate-spectwin-in space-y-4">
+          <SectionHeader
+            title="Client Clarification Questions"
+            description="Edit, reprioritise, add, or remove questions. Sorted High, then Medium, then Low."
+            actions={
+              <>
+                {speech.isSupported &&
+                  (speech.activeSessionId === "questions" &&
+                  speech.status !== "idle" ? (
+                    <SpeechPlaybackControls
+                      status={speech.status}
+                      onPause={speech.pause}
+                      onResume={speech.resume}
+                      onStop={() => {
+                        spokenQuestionsFingerprintRef.current = null;
+                        speech.stop();
+                      }}
+                    />
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleReadQuestionsAloud}
+                      disabled={analysis.clarificationQuestions.length === 0}
+                    >
+                      Read questions aloud
+                    </Button>
+                  ))}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowAddQuestion((prev) => !prev)}
+                  className="border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-hover)] hover:bg-indigo-100"
+                >
+                  {showAddQuestion ? "Cancel" : "+ Add Question"}
+                </Button>
+              </>
+            }
+          />
+
           {speech.error && speech.activeSessionId === "questions" && (
-            <p role="alert" className="text-xs text-red-300">
+            <p
+              role="alert"
+              className="text-xs font-medium text-[var(--missing-text)]"
+            >
               {speech.error}
             </p>
           )}
@@ -555,7 +651,8 @@ export function ReviewPanels({
           {showAddQuestion && (
             <form
               onSubmit={handleAddQuestionSubmit}
-              className="space-y-3 rounded-xl border border-blue-800/50 bg-slate-900/90 p-4"
+              className="animate-spectwin-in space-y-3 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--bg-surface)] p-4"
+              style={{ boxShadow: "var(--shadow-card)" }}
             >
               <input
                 type="text"
@@ -563,7 +660,7 @@ export function ReviewPanels({
                 onChange={(e) => setNewQText(e.target.value)}
                 placeholder="Client clarification question..."
                 required
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <input
@@ -571,7 +668,7 @@ export function ReviewPanels({
                   value={newQReason}
                   onChange={(e) => setNewQReason(e.target.value)}
                   placeholder="Reason for asking..."
-                  className="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="sm:col-span-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <select
                   value={newQPriority}
@@ -579,7 +676,7 @@ export function ReviewPanels({
                     setNewQPriority(e.target.value as PriorityLevel)
                   }
                   aria-label="New question priority"
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+                  className="min-h-[40px] rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--ink)]"
                 >
                   <option value="High">High Priority</option>
                   <option value="Medium">Medium Priority</option>
@@ -587,32 +684,32 @@ export function ReviewPanels({
                 </select>
               </div>
               <div className="flex justify-end">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-                >
+                <Button type="submit" variant="primary" size="sm">
                   Save Question
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           {analysis.clarificationQuestions.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-              No clarification questions generated.
-            </div>
+            <EmptyState
+              title="No clarification questions yet"
+              description="Add a custom question if you want to confirm additional details with the client."
+            />
           ) : (
             <div className="space-y-3">
               {analysis.clarificationQuestions.map((q) => {
                 const isEditing = editingQuestionId === q.id;
+                const badgeTone = PRIORITY_TONE[q.priority];
                 return (
                   <article
                     key={q.id}
-                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
+                    className="rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 sm:p-5"
+                    style={{ boxShadow: "var(--shadow-card)" }}
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-blue-300">
+                        <span className="font-mono text-xs font-semibold text-[var(--accent-hover)]">
                           {q.id}
                         </span>
                         <select
@@ -624,33 +721,31 @@ export function ReviewPanels({
                               e.target.value as PriorityLevel
                             )
                           }
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold focus:outline-none ${
-                            PRIORITY_BADGE_STYLES[q.priority]
+                          className={`min-h-[28px] rounded-full border px-2.5 py-0.5 text-[11px] font-semibold focus:outline-none ${
+                            badgeTone === "missing"
+                              ? "border-[var(--missing-border)] bg-[var(--missing-tint)] text-[var(--missing-text)]"
+                              : badgeTone === "unclear"
+                              ? "border-[var(--unclear-border)] bg-[var(--unclear-tint)] text-[var(--unclear-text)]"
+                              : "border-[var(--border-default)] bg-[var(--bg-soft)] text-[var(--text-secondary)]"
                           }`}
                         >
-                          <option value="High" className="bg-slate-900">
+                          <option value="High" className="bg-white text-[#0F1226]">
                             High Priority
                           </option>
-                          <option value="Medium" className="bg-slate-900">
+                          <option value="Medium" className="bg-white text-[#0F1226]">
                             Medium Priority
                           </option>
-                          <option value="Low" className="bg-slate-900">
+                          <option value="Low" className="bg-white text-[#0F1226]">
                             Low Priority
                           </option>
                         </select>
                         {q.origin === "user" && (
-                          <span className="rounded-md border border-blue-700/60 bg-blue-950/50 px-2 py-0.5 text-[11px] text-blue-200">
-                            Added by you
-                          </span>
+                          <Badge tone="accent">Added by you</Badge>
                         )}
-                        {q.edited && (
-                          <span className="rounded-md border border-purple-700/60 bg-purple-950/50 px-2 py-0.5 text-[11px] text-purple-200">
-                            Edited
-                          </span>
-                        )}
+                        {q.edited && <Badge tone="edited">Edited</Badge>}
                       </div>
                       {q.relatedRequirementId && (
-                        <span className="font-mono text-xs text-slate-400">
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
                           Related: {q.relatedRequirementId}
                         </span>
                       )}
@@ -662,17 +757,19 @@ export function ReviewPanels({
                           type="text"
                           value={editQText}
                           onChange={(e) => setEditQText(e.target.value)}
-                          className="w-full rounded-lg border border-blue-500/60 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none"
+                          className="w-full rounded-xl border border-[var(--accent-border)] bg-[var(--bg-page)] px-3 py-2 text-sm text-[var(--ink)] focus:outline-none"
                         />
                         <input
                           type="text"
                           value={editQReason}
                           onChange={(e) => setEditQReason(e.target.value)}
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
+                          className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3 py-1.5 text-xs text-[var(--text-secondary)] focus:outline-none"
                         />
                         <div className="flex gap-2">
-                          <button
+                          <Button
                             type="button"
+                            variant="primary"
+                            size="sm"
                             onClick={() => {
                               if (!editQText.trim()) return;
                               onEditQuestion(q.id, {
@@ -681,51 +778,54 @@ export function ReviewPanels({
                               });
                               setEditingQuestionId(null);
                             }}
-                            className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
                           >
                             Save
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => setEditingQuestionId(null)}
-                            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : (
                       <>
-                        <p className="text-sm font-medium text-slate-100">
+                        <p className="text-[15px] font-semibold text-[var(--ink)]">
                           {q.question}
                         </p>
-                        <p className="mt-1.5 text-xs text-slate-400">
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
                           Reason: {q.reason}
                         </p>
                       </>
                     )}
 
-                    <div className="mt-3 flex justify-end gap-2 border-t border-slate-800/80 pt-2.5">
+                    <div className="mt-3 flex justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
                       {!isEditing && (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => {
                             setEditingQuestionId(q.id);
                             setEditQText(q.question);
                             setEditQReason(q.reason);
                           }}
-                          className="rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
                         >
                           Edit
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onRemoveQuestion(q.id)}
-                        className="rounded-md border border-red-900/60 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/60"
+                        className="text-[var(--missing-text)] hover:bg-[var(--missing-tint)]"
                       >
                         Remove
-                      </button>
+                      </Button>
                     </div>
                   </article>
                 );
@@ -736,30 +836,41 @@ export function ReviewPanels({
       )}
 
       {activeTab === "deliverables" && (
-        <section className="space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-slate-100">
-                Deliverables Checklist
-              </h3>
-              <p className="text-xs text-slate-400">
-                Distinguishes Explicit client requests from Suggested
-                deliverables (not client-approved).
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAddDeliverable((prev) => !prev)}
-              className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-blue-500/50 bg-blue-600/20 px-3 py-1.5 text-xs font-medium text-blue-200 hover:bg-blue-600/30"
-            >
-              {showAddDeliverable ? "Cancel" : "+ Add Deliverable"}
-            </button>
-          </div>
+        <section className="animate-spectwin-in space-y-4">
+          <SectionHeader
+            title="Deliverables Checklist"
+            description="Explicit items come directly from the client request. Suggested items are not client-approved until confirmed."
+            actions={
+              <>
+                {speech.isSupported && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={analysis.deliverables.length === 0}
+                    onClick={handleReadDeliverablesAloud}
+                  >
+                    Read aloud
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowAddDeliverable((prev) => !prev)}
+                  className="border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-hover)] hover:bg-indigo-100"
+                >
+                  {showAddDeliverable ? "Cancel" : "+ Add Deliverable"}
+                </Button>
+              </>
+            }
+          />
 
           {showAddDeliverable && (
             <form
               onSubmit={handleAddDeliverableSubmit}
-              className="space-y-3 rounded-xl border border-blue-800/50 bg-slate-900/90 p-4"
+              className="animate-spectwin-in space-y-3 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--bg-surface)] p-4"
+              style={{ boxShadow: "var(--shadow-card)" }}
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <input
@@ -768,7 +879,7 @@ export function ReviewPanels({
                   onChange={(e) => setNewDelText(e.target.value)}
                   placeholder="Deliverable description..."
                   required
-                  className="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="sm:col-span-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <select
                   value={newDelSourceType}
@@ -778,27 +889,25 @@ export function ReviewPanels({
                     )
                   }
                   aria-label="New deliverable source type"
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+                  className="min-h-[40px] rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3 py-2 text-xs text-[var(--ink)]"
                 >
                   <option value="Suggested">Suggested (not approved)</option>
                   <option value="Explicit">Explicit</option>
                 </select>
               </div>
               <div className="flex justify-end">
-                <button
-                  type="submit"
-                  className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-                >
+                <Button type="submit" variant="primary" size="sm">
                   Save Deliverable
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           {analysis.deliverables.length === 0 ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-              No deliverables extracted.
-            </div>
+            <EmptyState
+              title="No deliverables listed"
+              description="Add deliverables manually to track project scope."
+            />
           ) : (
             <div className="space-y-2.5">
               {analysis.deliverables.map((del) => {
@@ -806,7 +915,12 @@ export function ReviewPanels({
                 return (
                   <div
                     key={del.id}
-                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 transition-colors hover:border-slate-700"
+                    className={`rounded-[var(--radius-card)] border p-4 transition-colors ${
+                      del.sourceType === "Suggested"
+                        ? "border-dashed border-[var(--unclear-border)] bg-[var(--unclear-tint)]/35"
+                        : "border-[var(--border-default)] bg-[var(--bg-surface)]"
+                    }`}
+                    style={{ boxShadow: "var(--shadow-card)" }}
                   >
                     <div className="flex items-start gap-3">
                       <input
@@ -814,32 +928,24 @@ export function ReviewPanels({
                         checked={del.completed}
                         onChange={() => onToggleDeliverableCompleted(del.id)}
                         aria-label={`Mark ${del.id} completed`}
-                        className="mt-1 h-4 w-4 rounded border-slate-600 bg-slate-950 text-blue-500 focus:ring-blue-500"
+                        className="mt-1 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                       />
                       <div className="flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-blue-300">
+                          <span className="font-mono text-xs font-semibold text-[var(--accent-hover)]">
                             {del.id}
                           </span>
                           {del.sourceType === "Explicit" ? (
-                            <span className="rounded-full border border-emerald-700/60 bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                              Explicit
-                            </span>
+                            <Badge tone="confirmed">Explicit</Badge>
                           ) : (
-                            <span className="rounded-full border border-dashed border-amber-700/60 bg-amber-950/30 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                            <Badge tone="dashed-warning">
                               Suggested (not client-approved)
-                            </span>
+                            </Badge>
                           )}
                           {del.origin === "user" && (
-                            <span className="rounded-md border border-blue-700/60 bg-blue-950/50 px-2 py-0.5 text-[11px] text-blue-200">
-                              Added by you
-                            </span>
+                            <Badge tone="accent">Added by you</Badge>
                           )}
-                          {del.edited && (
-                            <span className="rounded-md border border-purple-700/60 bg-purple-950/50 px-2 py-0.5 text-[11px] text-purple-200">
-                              Edited
-                            </span>
-                          )}
+                          {del.edited && <Badge tone="edited">Edited</Badge>}
                         </div>
 
                         {isEditing ? (
@@ -848,35 +954,37 @@ export function ReviewPanels({
                               type="text"
                               value={editDelText}
                               onChange={(e) => setEditDelText(e.target.value)}
-                              className="w-full rounded-lg border border-blue-500/60 bg-slate-950 px-3 py-1.5 text-sm text-slate-100 focus:outline-none"
+                              className="w-full rounded-xl border border-[var(--accent-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm text-[var(--ink)] focus:outline-none"
                             />
                             <div className="flex gap-2">
-                              <button
+                              <Button
                                 type="button"
+                                variant="primary"
+                                size="sm"
                                 onClick={() => {
                                   if (!editDelText.trim()) return;
                                   onEditDeliverable(del.id, editDelText.trim());
                                   setEditingDeliverableId(null);
                                 }}
-                                className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-500"
                               >
                                 Save
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => setEditingDeliverableId(null)}
-                                className="rounded-lg border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"
                               >
                                 Cancel
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         ) : (
                           <p
-                            className={`text-sm ${
+                            className={`text-sm font-medium ${
                               del.completed
-                                ? "text-slate-400 line-through"
-                                : "text-slate-100"
+                                ? "text-[var(--text-muted)] line-through"
+                                : "text-[var(--ink)]"
                             }`}
                           >
                             {del.description}
@@ -885,26 +993,29 @@ export function ReviewPanels({
                       </div>
                     </div>
 
-                    <div className="mt-3 flex justify-end gap-2 border-t border-slate-800/80 pt-2.5">
+                    <div className="mt-3 flex justify-end gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
                       {!isEditing && (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => {
                             setEditingDeliverableId(del.id);
                             setEditDelText(del.description);
                           }}
-                          className="rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
                         >
                           Edit
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onRemoveDeliverable(del.id)}
-                        className="rounded-md border border-red-900/60 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/60"
+                        className="text-[var(--missing-text)] hover:bg-[var(--missing-tint)]"
                       >
                         Remove
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -923,8 +1034,7 @@ export function ReviewPanels({
             isActive:
               speech.activeSessionId === "brief" && speech.status !== "idle",
             status: speech.status,
-            error:
-              speech.activeSessionId === "brief" ? speech.error : null,
+            error: speech.activeSessionId === "brief" ? speech.error : null,
             onReadAloud: handleReadBriefAloud,
             onPause: speech.pause,
             onResume: speech.resume,
@@ -932,6 +1042,22 @@ export function ReviewPanels({
               spokenBriefRef.current = null;
               speech.stop();
             },
+          }}
+        />
+      )}
+
+      {speech.isSupported && speech.activeLabel && speech.status !== "idle" && (
+        <SpeechMiniPlayer
+          label={speech.activeLabel}
+          status={speech.status}
+          rate={speech.rate}
+          onRateChange={speech.setRate}
+          onPause={speech.pause}
+          onResume={speech.resume}
+          onStop={() => {
+            spokenQuestionsFingerprintRef.current = null;
+            spokenBriefRef.current = null;
+            speech.stop();
           }}
         />
       )}
