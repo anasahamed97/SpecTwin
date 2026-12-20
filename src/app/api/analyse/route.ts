@@ -17,7 +17,7 @@ export async function POST(request: Request) {
         ok: false,
         error: {
           code: "RATE_LIMIT_EXCEEDED",
-          message: `Too many analysis requests (limit: 10 per 10 minutes). Please wait ${rateLimit.retryAfterSeconds}s before retrying.`,
+          message: `Too many analysis requests (limit: ${rateLimit.limit} per 10 minutes). Please wait ${rateLimit.retryAfterSeconds}s before retrying.`,
           retryAfterSeconds: rateLimit.retryAfterSeconds,
           retryable: true,
         },

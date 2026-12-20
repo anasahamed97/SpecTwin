@@ -78,12 +78,15 @@ export interface GeminiAdapterConfig {
   primaryModel?: string;
   fallbackModel?: string;
   timeoutMs?: number;
+  totalBudgetMs?: number;
   fetchImpl?: typeof fetch;
 }
 
 const DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash";
-const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_TIMEOUT_MS = 12_000;
+const DEFAULT_TOTAL_BUDGET_MS = 52_000;
+const MIN_REMAINING_BUDGET_MS = 1_500;
 
 function buildAnalysisPrompt(params: {
   projectName: string;
@@ -208,6 +211,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
   private readonly primaryModel: string;
   private readonly fallbackModel: string;
   private readonly timeoutMs: number;
+  private readonly totalBudgetMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(config: GeminiAdapterConfig = {}) {
@@ -223,17 +227,20 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       DEFAULT_FALLBACK_MODEL
     ).trim();
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.totalBudgetMs = config.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET_MS;
     this.fetchImpl = config.fetchImpl ?? fetch;
   }
 
   private async callModel(
     model: string,
-    prompt: string
+    prompt: string,
+    attemptTimeoutMs: number
   ): Promise<unknown> {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
 
+    const effectiveTimeoutMs = Math.max(500, Math.floor(attemptTimeoutMs));
     let response: Response;
     try {
       response = await this.fetchImpl(endpoint, {
@@ -254,7 +261,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
             responseMimeType: "application/json",
           },
         }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(effectiveTimeoutMs),
       });
     } catch (error) {
       if (
@@ -263,7 +270,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       ) {
         throw new AIProviderError(
           `The AI provider timed out after ${Math.round(
-            this.timeoutMs / 1000
+            effectiveTimeoutMs / 1000
           )}s. Please try again.`,
           {
             code: "AI_TIMEOUT",
@@ -359,16 +366,38 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     }
   }
 
-  private async invokeWithFallback(prompt: string): Promise<{
+  private async invokeWithFallback(
+    prompt: string,
+    deadlineMs: number
+  ): Promise<{
     rawJson: unknown;
     modelUsed: string;
     fallbackUsed: boolean;
     primaryDurationMs: number;
     fallbackDurationMs: number | null;
   }> {
+    const remainingForPrimary = Math.min(
+      this.timeoutMs,
+      deadlineMs - Date.now()
+    );
+    if (remainingForPrimary <= 0) {
+      throw new AIProviderError(
+        "The AI provider request exceeded the server time budget. Please try again.",
+        {
+          code: "AI_TIMEOUT",
+          status: 504,
+          retryable: true,
+        }
+      );
+    }
+
     const primaryStart = Date.now();
     try {
-      const rawJson = await this.callModel(this.primaryModel, prompt);
+      const rawJson = await this.callModel(
+        this.primaryModel,
+        prompt,
+        remainingForPrimary
+      );
       return {
         rawJson,
         modelUsed: this.primaryModel,
@@ -388,8 +417,20 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         throw primaryError;
       }
 
+      const remainingForFallback = Math.min(
+        this.timeoutMs,
+        deadlineMs - Date.now()
+      );
+      if (remainingForFallback < MIN_REMAINING_BUDGET_MS) {
+        throw primaryError;
+      }
+
       const fallbackStart = Date.now();
-      const rawJson = await this.callModel(this.fallbackModel, prompt);
+      const rawJson = await this.callModel(
+        this.fallbackModel,
+        prompt,
+        remainingForFallback
+      );
       return {
         rawJson,
         modelUsed: this.fallbackModel,
@@ -397,6 +438,37 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         primaryDurationMs,
         fallbackDurationMs: Date.now() - fallbackStart,
       };
+    }
+  }
+
+  /**
+   * Runs primary -> fallback, and if both fail with a retryable error while
+   * enough total budget remains under Vercel's maxDuration, automatically
+   * retries the full attempt chain once before surfacing the error.
+   */
+  private async invokeChainWithRetry(
+    prompt: string,
+    deadlineMs: number
+  ): Promise<{
+    rawJson: unknown;
+    modelUsed: string;
+    fallbackUsed: boolean;
+    primaryDurationMs: number;
+    fallbackDurationMs: number | null;
+  }> {
+    try {
+      return await this.invokeWithFallback(prompt, deadlineMs);
+    } catch (firstChainError) {
+      const canRetryChain =
+        firstChainError instanceof AIProviderError &&
+        firstChainError.retryable &&
+        deadlineMs - Date.now() >= MIN_REMAINING_BUDGET_MS;
+
+      if (!canRetryChain) {
+        throw firstChainError;
+      }
+
+      return await this.invokeWithFallback(prompt, deadlineMs);
     }
   }
 
@@ -416,8 +488,9 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     }
 
     const totalStart = Date.now();
+    const deadlineMs = totalStart + this.totalBudgetMs;
     const firstPrompt = buildAnalysisPrompt(params);
-    const firstAttempt = await this.invokeWithFallback(firstPrompt);
+    const firstAttempt = await this.invokeChainWithRetry(firstPrompt, deadlineMs);
     const firstParsed = LLMAnalysisPayloadSchema.safeParse(firstAttempt.rawJson);
 
     if (firstParsed.success) {
@@ -438,7 +511,10 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       ...params,
       validationFeedback: feedback,
     });
-    const secondAttempt = await this.invokeWithFallback(retryPrompt);
+    const secondAttempt = await this.invokeChainWithRetry(
+      retryPrompt,
+      deadlineMs
+    );
     const secondParsed = LLMAnalysisPayloadSchema.safeParse(
       secondAttempt.rawJson
     );
@@ -498,7 +574,8 @@ ${params.originalRequest}
 """`;
 
     try {
-      const attempt = await this.invokeWithFallback(prompt);
+      const deadlineMs = Date.now() + this.timeoutMs * 2;
+      const attempt = await this.invokeWithFallback(prompt, deadlineMs);
       const parsed = RequoteResponseSchema.safeParse(attempt.rawJson);
       if (!parsed.success) {
         return [];

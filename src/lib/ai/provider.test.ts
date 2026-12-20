@@ -189,6 +189,118 @@ describe("GoogleGeminiAdapter", () => {
 
     expect(requotes).toEqual([]);
   });
+
+  it("falls through to fallback model when primary times out", async () => {
+    const calledUrls: string[] = [];
+    const adapter = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      primaryModel: "gemini-3.5-flash-lite",
+      fallbackModel: "gemini-3.8-flash",
+      timeoutMs: 2000,
+      totalBudgetMs: 10000,
+      fetchImpl: async (input) => {
+        const url = String(input);
+        calledUrls.push(url);
+        if (url.includes("gemini-3.5-flash-lite")) {
+          const err = new Error("Aborted");
+          err.name = "TimeoutError";
+          throw err;
+        }
+        return makeGeminiResponse(VALID_PAYLOAD);
+      },
+    });
+
+    const result = await adapter.analyseRequest({
+      projectName: "Store",
+      originalRequest:
+        "Build an e-commerce website where users should be able to register.",
+    });
+
+    expect(calledUrls).toHaveLength(2);
+    expect(result.modelUsed).toBe("gemini-3.8-flash");
+    expect(result.fallbackUsed).toBe(true);
+  });
+
+  it("falls through to fallback model when primary returns 503", async () => {
+    const calledUrls: string[] = [];
+    const adapter = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      primaryModel: "gemini-3.5-flash-lite",
+      fallbackModel: "gemini-3.8-flash",
+      timeoutMs: 2000,
+      totalBudgetMs: 10000,
+      fetchImpl: async (input) => {
+        const url = String(input);
+        calledUrls.push(url);
+        if (url.includes("gemini-3.5-flash-lite")) {
+          return new Response("Unavailable", { status: 503 });
+        }
+        return makeGeminiResponse(VALID_PAYLOAD);
+      },
+    });
+
+    const result = await adapter.analyseRequest({
+      projectName: "Store",
+      originalRequest:
+        "Build an e-commerce website where users should be able to register.",
+    });
+
+    expect(calledUrls).toHaveLength(2);
+    expect(result.modelUsed).toBe("gemini-3.8-flash");
+    expect(result.fallbackUsed).toBe(true);
+  });
+
+  it("retries the full primary->fallback chain once when both fail, then succeeds or errors honestly", async () => {
+    let attempts = 0;
+    const adapterRecover = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      primaryModel: "gemini-3.5-flash-lite",
+      fallbackModel: "gemini-3.8-flash",
+      timeoutMs: 2000,
+      totalBudgetMs: 15000,
+      fetchImpl: async () => {
+        attempts += 1;
+        // First chain (attempts 1 & 2) both return 503; retry chain succeeds on attempt 3
+        if (attempts <= 2) {
+          return new Response("Unavailable", { status: 503 });
+        }
+        return makeGeminiResponse(VALID_PAYLOAD);
+      },
+    });
+
+    const recovered = await adapterRecover.analyseRequest({
+      projectName: "Store",
+      originalRequest:
+        "Build an e-commerce website where users should be able to register.",
+    });
+    expect(attempts).toBe(3);
+    expect(recovered.modelUsed).toBe("gemini-3.5-flash-lite");
+
+    let failAttempts = 0;
+    const adapterFail = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      primaryModel: "gemini-3.5-flash-lite",
+      fallbackModel: "gemini-3.8-flash",
+      timeoutMs: 2000,
+      totalBudgetMs: 15000,
+      fetchImpl: async () => {
+        failAttempts += 1;
+        return new Response("Unavailable", { status: 503 });
+      },
+    });
+
+    await expect(
+      adapterFail.analyseRequest({
+        projectName: "Store",
+        originalRequest:
+          "Build an e-commerce website where users should be able to register.",
+      })
+    ).rejects.toMatchObject({
+      code: "AI_PROVIDER_ERROR",
+      retryable: true,
+    });
+    expect(failAttempts).toBe(4);
+  });
 });
 
 describe("POST /api/analyse", () => {
