@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnalysisLoadingSteps } from "@/components/AnalysisLoadingSteps";
 import { ReviewPanels } from "@/components/ReviewPanels";
 import {
@@ -8,15 +8,32 @@ import {
   DEMO_PROJECT_NAME,
   getDemoAnalysisResult,
 } from "@/lib/demo/demoAnalysis";
+import { verifySourceQuote } from "@/lib/pipeline/processAnalysis";
 import {
   AnalysisResult,
+  DeliverableSourceType,
   MAX_PROJECT_NAME_LENGTH,
   MAX_REQUEST_LENGTH,
   MIN_REQUEST_LENGTH,
+  PriorityLevel,
+  ProjectBrief,
+  RequirementCategory,
+  RequirementClassification,
 } from "@/lib/schemas/analysis";
+import {
+  clearWorkspaceFromStorage,
+  loadWorkspaceFromStorage,
+  saveWorkspaceToStorage,
+} from "@/lib/storage/workspaceStorage";
 
 const SAMPLE_PROJECT_NAME = "E-Commerce Storefront";
 const SAMPLE_PROJECT_REQUEST = DEMO_ORIGINAL_REQUEST;
+
+const PRIORITY_RANK: Record<PriorityLevel, number> = {
+  High: 0,
+  Medium: 1,
+  Low: 2,
+};
 
 interface ApiErrorState {
   code: string;
@@ -29,6 +46,21 @@ interface AnalysisMeta {
   modelUsed: string;
   fallbackUsed: boolean;
   retriedValidation: boolean;
+  primaryDurationMs?: number;
+  fallbackDurationMs?: number | null;
+  totalDurationMs?: number;
+}
+
+function nextSequentialId(prefix: string, existingIds: string[]): string {
+  let maxNum = 0;
+  for (const id of existingIds) {
+    const match = id.match(new RegExp(`^${prefix}-(\\d+)$`));
+    if (match) {
+      const n = Number.parseInt(match[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 export function RequestInputPanel() {
@@ -40,6 +72,52 @@ export function RequestInputPanel() {
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [analysisMeta, setAnalysisMeta] = useState<AnalysisMeta | null>(null);
   const [isDemoMode, setIsDemoMode] = useState(false);
+  const [restoredNotice, setRestoredNotice] = useState(false);
+  const [confirmNewAnalysis, setConfirmNewAnalysis] = useState(false);
+  const hydratedRef = useRef(false);
+
+  // Restore saved workspace from localStorage on mount
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const saved = loadWorkspaceFromStorage();
+      if (saved) {
+        setProjectName(saved.projectName);
+        setOriginalRequest(saved.originalRequest);
+        setAnalysis(saved.analysis);
+        setIsDemoMode(saved.isDemoMode);
+        if (saved.originalRequest) {
+          setTouched(true);
+        }
+        setRestoredNotice(true);
+      }
+      hydratedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Debounced persistence to localStorage whenever workspace changes
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+
+    const timer = setTimeout(() => {
+      if (!projectName.trim() && !originalRequest.trim() && !analysis) {
+        return;
+      }
+      saveWorkspaceToStorage({
+        projectName,
+        originalRequest,
+        analysis,
+        isDemoMode,
+        savedAt: new Date().toISOString(),
+      });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [projectName, originalRequest, analysis, isDemoMode]);
 
   const trimmedLength = originalRequest.trim().length;
   const rawLength = originalRequest.length;
@@ -63,6 +141,7 @@ export function RequestInputPanel() {
     setTouched(true);
     setApiError(null);
     setIsDemoMode(false);
+    setRestoredNotice(false);
   }
 
   function handleViewDemo() {
@@ -74,6 +153,20 @@ export function RequestInputPanel() {
     setAnalysisMeta(null);
     setAnalysis(demo);
     setIsDemoMode(true);
+    setRestoredNotice(false);
+  }
+
+  function handleConfirmNewAnalysis() {
+    clearWorkspaceFromStorage();
+    setProjectName("");
+    setOriginalRequest("");
+    setTouched(false);
+    setApiError(null);
+    setAnalysis(null);
+    setAnalysisMeta(null);
+    setIsDemoMode(false);
+    setRestoredNotice(false);
+    setConfirmNewAnalysis(false);
   }
 
   async function runAnalysis() {
@@ -85,6 +178,7 @@ export function RequestInputPanel() {
     setAnalysis(null);
     setAnalysisMeta(null);
     setIsDemoMode(false);
+    setRestoredNotice(false);
 
     try {
       const response = await fetch("/api/analyse", {
@@ -132,6 +226,125 @@ export function RequestInputPanel() {
     void runAnalysis();
   }
 
+  // Keep project.name synced in analysis when user edits Project Name
+  function handleProjectNameChange(nextName: string) {
+    setProjectName(nextName);
+    setAnalysis((prev) =>
+      prev
+        ? {
+            ...prev,
+            project: {
+              ...prev.project,
+              name: nextName.trim() || "Untitled Project",
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        : prev
+    );
+  }
+
+  function handleEditRequirement(
+    id: string,
+    patch: { description?: string; sourceQuote?: string }
+  ) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        requirements: prev.requirements.map((req) => {
+          if (req.id !== id) return req;
+          const nextQuote = patch.sourceQuote ?? req.sourceQuote;
+          const verified =
+            req.classification === "MISSING"
+              ? false
+              : verifySourceQuote(nextQuote, prev.project.originalRequest);
+          return {
+            ...req,
+            description: patch.description ?? req.description,
+            sourceQuote: nextQuote,
+            evidenceVerified: verified,
+            status: "Edited",
+            edited: true,
+          };
+        }),
+      };
+    });
+  }
+
+  function handleChangeRequirementClassification(
+    id: string,
+    classification: RequirementClassification
+  ) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        requirements: prev.requirements.map((req) => {
+          if (req.id !== id) return req;
+          const verified =
+            classification === "MISSING"
+              ? false
+              : verifySourceQuote(req.sourceQuote, prev.project.originalRequest);
+          return {
+            ...req,
+            classification,
+            evidenceVerified: verified,
+            status: "Edited",
+            edited: true,
+          };
+        }),
+      };
+    });
+  }
+
+  function handleAddRequirement(input: {
+    description: string;
+    sourceQuote: string;
+    category: RequirementCategory;
+    classification: RequirementClassification;
+  }) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      const id = nextSequentialId(
+        "REQ",
+        prev.requirements.map((r) => r.id)
+      );
+      const verified =
+        input.classification === "MISSING"
+          ? false
+          : verifySourceQuote(input.sourceQuote, prev.project.originalRequest);
+      return {
+        ...prev,
+        requirements: [
+          ...prev.requirements,
+          {
+            id,
+            projectId: prev.project.id,
+            description: input.description,
+            sourceQuote: input.sourceQuote,
+            classification: input.classification,
+            category: input.category,
+            explanation: "Added manually by user.",
+            confidence: "High",
+            status: "Approved",
+            evidenceVerified: verified,
+            origin: "user",
+          },
+        ],
+      };
+    });
+  }
+
+  function handleRemoveRequirement(id: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        requirements: prev.requirements.filter((req) => req.id !== id),
+      };
+    });
+  }
+
   function handleToggleDecisionResolved(decisionId: string) {
     setAnalysis((prev) => {
       if (!prev) return prev;
@@ -139,6 +352,86 @@ export function RequestInputPanel() {
         ...prev,
         missingDecisions: prev.missingDecisions.map((dec) =>
           dec.id === decisionId ? { ...dec, resolved: !dec.resolved } : dec
+        ),
+      };
+    });
+  }
+
+  function handleEditQuestion(
+    id: string,
+    patch: { question?: string; reason?: string }
+  ) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        clarificationQuestions: prev.clarificationQuestions.map((q) =>
+          q.id === id
+            ? {
+                ...q,
+                question: patch.question ?? q.question,
+                reason: patch.reason ?? q.reason,
+                edited: true,
+              }
+            : q
+        ),
+      };
+    });
+  }
+
+  function handleChangeQuestionPriority(id: string, priority: PriorityLevel) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      const updated = prev.clarificationQuestions.map((q) =>
+        q.id === id ? { ...q, priority, edited: true } : q
+      );
+      updated.sort(
+        (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+      );
+      return {
+        ...prev,
+        clarificationQuestions: updated,
+      };
+    });
+  }
+
+  function handleAddQuestion(input: {
+    question: string;
+    reason: string;
+    priority: PriorityLevel;
+  }) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      const id = nextSequentialId(
+        "Q",
+        prev.clarificationQuestions.map((q) => q.id)
+      );
+      const updated = [
+        ...prev.clarificationQuestions,
+        {
+          id,
+          projectId: prev.project.id,
+          question: input.question,
+          reason: input.reason,
+          relatedRequirementId: null,
+          priority: input.priority,
+          origin: "user" as const,
+        },
+      ].sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+      return {
+        ...prev,
+        clarificationQuestions: updated,
+      };
+    });
+  }
+
+  function handleRemoveQuestion(id: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        clarificationQuestions: prev.clarificationQuestions.filter(
+          (q) => q.id !== id
         ),
       };
     });
@@ -158,6 +451,68 @@ export function RequestInputPanel() {
     });
   }
 
+  function handleEditDeliverable(id: string, description: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        deliverables: prev.deliverables.map((del) =>
+          del.id === id ? { ...del, description, edited: true } : del
+        ),
+      };
+    });
+  }
+
+  function handleAddDeliverable(input: {
+    description: string;
+    sourceType: DeliverableSourceType;
+  }) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      const id = nextSequentialId(
+        "DEL",
+        prev.deliverables.map((d) => d.id)
+      );
+      return {
+        ...prev,
+        deliverables: [
+          ...prev.deliverables,
+          {
+            id,
+            projectId: prev.project.id,
+            description: input.description,
+            sourceType: input.sourceType,
+            completed: false,
+            origin: "user",
+          },
+        ],
+      };
+    });
+  }
+
+  function handleRemoveDeliverable(id: string) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        deliverables: prev.deliverables.filter((del) => del.id !== id),
+      };
+    });
+  }
+
+  function handleUpdateBrief(patch: Partial<ProjectBrief>) {
+    setAnalysis((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        brief: {
+          ...prev.brief,
+          ...patch,
+        },
+      };
+    });
+  }
+
   const confirmedCount =
     analysis?.requirements.filter((r) => r.classification === "CONFIRMED")
       .length ?? 0;
@@ -171,7 +526,23 @@ export function RequestInputPanel() {
     analysis?.requirements.filter((r) => r.evidenceVerified).length ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {restoredNotice && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-800/60 bg-blue-950/40 px-4 py-2.5 text-xs text-blue-200"
+        >
+          <span>Restored your previous session from this browser.</span>
+          <button
+            type="button"
+            onClick={() => setRestoredNotice(false)}
+            className="text-blue-300 underline-offset-2 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {isDemoMode && (
         <div
           role="note"
@@ -200,7 +571,7 @@ export function RequestInputPanel() {
         <div className={analysis ? "lg:col-span-5 lg:sticky lg:top-6" : ""}>
           <form
             onSubmit={handleSubmit}
-            className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 shadow-sm"
+            className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 sm:p-6 shadow-sm"
           >
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -211,14 +582,44 @@ export function RequestInputPanel() {
                   Original client wording remains visible for evidence checks.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleLoadSample}
-                disabled={isLoading}
-                className="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Load Sample Request
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleLoadSample}
+                  disabled={isLoading}
+                  className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Load Sample Request
+                </button>
+                {(analysis || originalRequest.trim().length > 0) &&
+                  (confirmNewAnalysis ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmNewAnalysis}
+                        className="min-h-[36px] rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500"
+                      >
+                        Confirm Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmNewAnalysis(false)}
+                        className="min-h-[36px] rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmNewAnalysis(true)}
+                      disabled={isLoading}
+                      className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100 disabled:opacity-50"
+                    >
+                      New analysis
+                    </button>
+                  ))}
+              </div>
             </div>
 
             <div className="space-y-4">
@@ -234,7 +635,7 @@ export function RequestInputPanel() {
                   name="projectName"
                   type="text"
                   value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
+                  onChange={(e) => handleProjectNameChange(e.target.value)}
                   maxLength={MAX_PROJECT_NAME_LENGTH}
                   placeholder="e.g., E-Commerce Storefront"
                   className="w-full rounded-lg border border-slate-700/80 bg-slate-950/70 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -303,11 +704,16 @@ export function RequestInputPanel() {
               <button
                 type="submit"
                 disabled={!isInputValid || isLoading}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
               >
                 {isLoading ? "Analysing..." : "Analyse Request"}
               </button>
             </div>
+
+            <p className="mt-4 border-t border-slate-800/70 pt-3 text-[11px] leading-relaxed text-slate-500">
+              The original request is sent to the AI provider for analysis. Your
+              workspace and edits are stored locally in this browser.
+            </p>
           </form>
         </div>
 
@@ -331,13 +737,13 @@ export function RequestInputPanel() {
                   </div>
                   <p className="text-sm text-red-300/90">{apiError.message}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {apiError.retryable && (
                     <button
                       type="button"
                       onClick={() => void runAnalysis()}
                       disabled={isLoading || !isInputValid}
-                      className="rounded-lg border border-red-700/70 bg-red-900/40 px-3.5 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-900/70"
+                      className="min-h-[36px] rounded-lg border border-red-700/70 bg-red-900/40 px-3.5 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-900/70"
                     >
                       Retry
                     </button>
@@ -345,7 +751,7 @@ export function RequestInputPanel() {
                   <button
                     type="button"
                     onClick={handleViewDemo}
-                    className="rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
+                    className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
                   >
                     View Demo Analysis
                   </button>
@@ -369,8 +775,10 @@ export function RequestInputPanel() {
                           {analysisMeta.modelUsed}
                         </span>
                         {analysisMeta.fallbackUsed ? " (fallback)" : ""}
-                        {analysisMeta.retriedValidation
-                          ? " · schema retried"
+                        {analysisMeta.totalDurationMs !== undefined
+                          ? ` · ${(analysisMeta.totalDurationMs / 1000).toFixed(
+                              1
+                            )}s`
                           : ""}
                       </p>
                     ) : (
@@ -417,8 +825,22 @@ export function RequestInputPanel() {
 
               <ReviewPanels
                 analysis={analysis}
+                onEditRequirement={handleEditRequirement}
+                onChangeRequirementClassification={
+                  handleChangeRequirementClassification
+                }
+                onAddRequirement={handleAddRequirement}
+                onRemoveRequirement={handleRemoveRequirement}
                 onToggleDecisionResolved={handleToggleDecisionResolved}
+                onEditQuestion={handleEditQuestion}
+                onChangeQuestionPriority={handleChangeQuestionPriority}
+                onAddQuestion={handleAddQuestion}
+                onRemoveQuestion={handleRemoveQuestion}
                 onToggleDeliverableCompleted={handleToggleDeliverableCompleted}
+                onEditDeliverable={handleEditDeliverable}
+                onAddDeliverable={handleAddDeliverable}
+                onRemoveDeliverable={handleRemoveDeliverable}
+                onUpdateBrief={handleUpdateBrief}
               />
             </div>
           )}

@@ -74,6 +74,9 @@ export const ProjectSchema = z.object({
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
+export const ItemOriginSchema = z.enum(["ai", "user"]);
+export type ItemOrigin = z.infer<typeof ItemOriginSchema>;
+
 export const RequirementSchema = z.object({
   id: z.string().min(1),
   projectId: z.string().min(1),
@@ -85,6 +88,8 @@ export const RequirementSchema = z.object({
   confidence: ConfidenceLevelSchema,
   status: RequirementStatusSchema,
   evidenceVerified: z.boolean(),
+  origin: ItemOriginSchema.optional(),
+  edited: z.boolean().optional(),
 });
 export type Requirement = z.infer<typeof RequirementSchema>;
 
@@ -95,6 +100,8 @@ export const MissingDecisionSchema = z.object({
   relatedRequirementId: z.string().nullable().optional(),
   priority: PriorityLevelSchema,
   resolved: z.boolean(),
+  origin: ItemOriginSchema.optional(),
+  edited: z.boolean().optional(),
 });
 export type MissingDecision = z.infer<typeof MissingDecisionSchema>;
 
@@ -122,6 +129,8 @@ export const DeliverableSchema = z.object({
   description: z.string().min(1),
   sourceType: DeliverableSourceTypeSchema,
   completed: z.boolean(),
+  origin: ItemOriginSchema.optional(),
+  edited: z.boolean().optional(),
 });
 export type Deliverable = z.infer<typeof DeliverableSchema>;
 
@@ -132,6 +141,8 @@ export const ClarificationQuestionSchema = z.object({
   reason: z.string().min(1),
   relatedRequirementId: z.string().nullable().optional(),
   priority: PriorityLevelSchema,
+  origin: ItemOriginSchema.optional(),
+  edited: z.boolean().optional(),
 });
 export type ClarificationQuestion = z.infer<typeof ClarificationQuestionSchema>;
 
