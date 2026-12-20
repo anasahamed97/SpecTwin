@@ -117,6 +117,22 @@ It prints only HTTP status, model used, fallback status, duration, and evidence 
 
 ---
 
+## Voice Input and Output
+
+SpecTwin includes optional browser-native voice features built solely with the Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition` and `speechSynthesis`). No new packages, paid services, or backend audio uploads are used.
+
+- **Dictate client requests:** Click **Dictate request** beside the Original Client Request textarea to dictate into the field. Interim speech appears as a live preview; final results are committed once with spacing and capitalization without modifying existing text or exceeding the 5,000-character limit (truncated at the last whole word if needed). SpecTwin never auto-submits dictated text.
+- **Language selector:** Supports `en-IN` (default), `en-US`, and `hi-IN`, persisted locally in `localStorage`.
+- **Read questions aloud:** On the **Client Questions** tab, reads the currently displayed questions in priority order (`High` → `Medium` → `Low`) with Pause, Resume, and Stop controls.
+- **Read brief aloud:** On the **Project Brief** tab, converts the current editable Markdown brief into natural spoken text and chunks it by sentence to avoid browser cutoffs. Edits made mid-playback, tab switches, or **New analysis** stop playback cleanly.
+- **Voice selection:** Chooses the playback voice from the language of the text being read (`en-IN` → `en-US` → any English voice → browser default for English text).
+- **Browser support:**
+  - Speech input works in **Chrome** and **Edge**. Unsupported browsers (such as Firefox) show a disabled button with a tooltip and no console errors.
+  - Speech output works in most modern browsers that implement `speechSynthesis`.
+- **Privacy & limitations:** Chrome and Edge speech recognition may send audio to the browser vendor's service. SpecTwin itself does not receive or store audio. Language and voice availability vary by browser and OS. Note that Hindi dictation (`hi-IN`) may occasionally produce translated quotes that cannot be verified against the original text, so a caution note is shown when selected.
+
+---
+
 ## Screenshots
 
 ### Input Screen (Desktop, 1440×900)
@@ -146,3 +162,7 @@ It prints only HTTP status, model used, fallback status, duration, and evidence 
 ### Mobile Views (375×812)
 ![Mobile Analysis View](docs/screenshots/09-mobile-analysis.png)
 ![Mobile Project Brief View](docs/screenshots/10-mobile-brief.png)
+
+### Voice Input & Read-Aloud (Placeholders — Capture Manually in Chrome)
+- _Placeholder: `docs/screenshots/11-voice-listening.png` — Listening state showing the microphone control and live transcription preview._
+- _Placeholder: `docs/screenshots/12-voice-read-aloud.png` — Read-aloud controls (Pause / Resume / Stop) visible in the application._
