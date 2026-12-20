@@ -1,22 +1,24 @@
 import React from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "accent";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--accent-hover)] text-white hover:bg-[var(--accent)] border border-transparent shadow-sm disabled:bg-slate-800 disabled:text-slate-500",
+    "bg-[var(--ink)] text-white hover:bg-[var(--accent-hover)] border border-transparent shadow-sm disabled:bg-[#E3E7F2] disabled:text-[#5B627F] disabled:shadow-none",
+  accent:
+    "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] border border-transparent shadow-sm disabled:bg-[#E3E7F2] disabled:text-[#5B627F]",
   secondary:
-    "border border-[var(--border-default)] bg-[var(--bg-overlay)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-slate-800 disabled:opacity-50",
+    "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink)] hover:border-[var(--accent-border)] hover:bg-[var(--bg-soft)] disabled:opacity-50",
   ghost:
-    "border border-transparent bg-transparent text-[var(--text-muted)] hover:bg-slate-800/70 hover:text-[var(--text-primary)] disabled:opacity-50",
+    "border border-transparent bg-transparent text-[var(--text-muted)] hover:bg-[var(--bg-soft)] hover:text-[var(--ink)] disabled:opacity-50",
   destructive:
-    "border border-red-800/70 bg-red-950/50 text-red-200 hover:bg-red-900/60 disabled:opacity-50",
+    "border border-[var(--missing-border)] bg-[var(--missing-tint)] text-[var(--missing-text)] hover:bg-red-100 disabled:opacity-50",
 };
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
 }
 
 export function Button({
@@ -27,12 +29,14 @@ export function Button({
 }: ButtonProps) {
   const sizeClass =
     size === "sm"
-      ? "min-h-[34px] px-3 py-1.5 text-xs"
-      : "min-h-[40px] px-4 py-2 text-sm";
+      ? "min-h-[38px] sm:min-h-[34px] px-3.5 py-1.5 text-xs"
+      : size === "lg"
+      ? "min-h-[48px] px-6 py-3 text-sm font-semibold"
+      : "min-h-[44px] sm:min-h-[40px] px-4 py-2 text-sm";
 
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-medium transition-colors duration-150 disabled:cursor-not-allowed ${sizeClass} ${BUTTON_VARIANTS[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-medium transition-all duration-150 disabled:cursor-not-allowed ${sizeClass} ${BUTTON_VARIANTS[variant]} ${className}`}
       {...props}
     />
   );
@@ -44,22 +48,25 @@ export type BadgeTone =
   | "unclear"
   | "missing"
   | "info"
+  | "accent"
   | "edited"
   | "dashed-warning";
 
 const BADGE_TONES: Record<BadgeTone, string> = {
   neutral:
-    "border-[var(--border-default)] bg-slate-800/80 text-[var(--text-secondary)]",
+    "border-[var(--border-default)] bg-[var(--bg-soft)] text-[var(--text-secondary)]",
   confirmed:
-    "border-[var(--confirmed-border)] bg-[var(--confirmed-bg)] text-[var(--confirmed)]",
+    "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)] text-[var(--confirmed-text)]",
   unclear:
-    "border-[var(--unclear-border)] bg-[var(--unclear-bg)] text-[var(--unclear)]",
+    "border-[var(--unclear-border)] bg-[var(--unclear-tint)] text-[var(--unclear-text)]",
   missing:
-    "border-[var(--missing-border)] bg-[var(--missing-bg)] text-[var(--missing)]",
-  info: "border-[var(--info-border)] bg-[var(--info-bg)] text-[var(--info)]",
-  edited: "border-purple-500/40 bg-purple-950/50 text-purple-200",
+    "border-[var(--missing-border)] bg-[var(--missing-tint)] text-[var(--missing-text)]",
+  info: "border-[var(--sky-border)] bg-[var(--sky-tint)] text-[var(--sky-text)]",
+  accent:
+    "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-hover)]",
+  edited: "border-purple-200 bg-purple-50 text-purple-800",
   "dashed-warning":
-    "border-dashed border-[var(--unclear-border)] bg-[var(--unclear-bg)] text-[var(--unclear)]",
+    "border-dashed border-[var(--unclear-border)] bg-[var(--unclear-tint)] text-[var(--unclear-text)]",
 };
 
 export function Badge({
@@ -73,7 +80,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-4 ${BADGE_TONES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-4 ${BADGE_TONES[tone]} ${className}`}
     >
       {children}
     </span>
@@ -92,7 +99,7 @@ export function SectionHeader({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h3 className="text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+        <h3 className="text-base font-semibold tracking-tight text-[var(--ink)]">
           {title}
         </h3>
         {description && (
@@ -108,37 +115,6 @@ export function SectionHeader({
   );
 }
 
-export function StatTile({
-  label,
-  value,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string | number;
-  tone?: "neutral" | "confirmed" | "unclear" | "missing" | "info";
-}) {
-  const valueColors = {
-    neutral: "text-[var(--text-primary)]",
-    confirmed: "text-[var(--confirmed)]",
-    unclear: "text-[var(--unclear)]",
-    missing: "text-[var(--missing)]",
-    info: "text-[var(--info)]",
-  };
-
-  return (
-    <div className="rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2">
-      <div className="text-[11px] font-medium text-[var(--text-muted)]">
-        {label}
-      </div>
-      <div
-        className={`mt-0.5 font-mono text-base font-semibold tabular-nums ${valueColors[tone]}`}
-      >
-        {value}
-      </div>
-    </div>
-  );
-}
-
 export function EmptyState({
   title,
   description,
@@ -147,12 +123,12 @@ export function EmptyState({
   description?: string;
 }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-dashed border-[var(--border-default)] bg-[var(--bg-raised)]/60 px-6 py-8 text-center">
-      <p className="text-sm font-medium text-[var(--text-secondary)]">
-        {title}
-      </p>
+    <div className="rounded-[var(--radius-card)] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-10 text-center">
+      <p className="text-sm font-semibold text-[var(--ink)]">{title}</p>
       {description && (
-        <p className="mt-1 text-xs text-[var(--text-muted)]">{description}</p>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
+          {description}
+        </p>
       )}
     </div>
   );

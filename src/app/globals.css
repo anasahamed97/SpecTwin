@@ -1,86 +1,93 @@
 @import "tailwindcss";
 
 :root {
-  /* Background layers */
-  --bg-base: #090e1a;
-  --bg-raised: #0f1626;
-  --bg-overlay: #161f33;
-  --bg-inset: #060a14;
+  /* Bright, soft, modern light-theme tokens */
+  --bg-page: #f7f8fc;
+  --bg-surface: #ffffff;
+  --bg-soft: #eef1fb;
+  --bg-inset: #f2f4fa;
 
   /* Borders */
-  --border-subtle: #1e293b;
-  --border-default: #293548;
-  --border-strong: #3b4b63;
+  --border-subtle: #e8ecf5;
+  --border-default: #e3e7f2;
+  --border-strong: #cdd4e6;
 
-  /* Text hierarchy (WCAG AA on --bg-base / --bg-raised) */
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  /* Text hierarchy (all WCAG AA >= 4.5:1) */
+  --ink: #0f1226;
+  --text-secondary: #4a5070;
+  --text-muted: #5b627f;
 
-  /* Restrained electric-blue accent */
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-subtle: rgba(59, 130, 246, 0.14);
-  --accent-border: rgba(59, 130, 246, 0.42);
+  /* Brand accent: indigo-violet + sky secondary */
+  --accent: #5b5bf0;
+  --accent-hover: #4a4ad8;
+  --accent-tint: #ececff;
+  --accent-border: #c7c7fb;
+
+  --sky: #2aa7f5;
+  --sky-tint: #e7f5fe;
+  --sky-text: #075985;
+  --sky-border: #bae6fd;
 
   /* Semantic colours */
-  --confirmed: #34d399;
-  --confirmed-bg: rgba(16, 185, 129, 0.12);
-  --confirmed-border: rgba(52, 211, 153, 0.38);
+  --confirmed: #12a150;
+  --confirmed-tint: #e6f7ee;
+  --confirmed-text: #0b6b38;
+  --confirmed-border: #b6e6cb;
 
-  --unclear: #fbbf24;
-  --unclear-bg: rgba(245, 158, 11, 0.12);
-  --unclear-border: rgba(251, 191, 36, 0.38);
+  --unclear: #d97706;
+  --unclear-tint: #fff4df;
+  --unclear-text: #8a5300;
+  --unclear-border: #f5d8a1;
 
-  --missing: #f87171;
-  --missing-bg: rgba(239, 68, 68, 0.12);
-  --missing-border: rgba(248, 113, 113, 0.38);
+  --missing: #e5484d;
+  --missing-tint: #ffecec;
+  --missing-text: #b42318;
+  --missing-border: #f7c2c4;
 
-  --info: #60a5fa;
-  --info-bg: rgba(59, 130, 246, 0.12);
-  --info-border: rgba(96, 165, 250, 0.38);
+  /* Layered soft shadows */
+  --shadow-card: 0 1px 2px rgba(15, 18, 38, 0.04), 0 8px 24px -12px rgba(15, 18, 38, 0.08);
+  --shadow-elevated: 0 2px 6px rgba(15, 18, 38, 0.06), 0 18px 40px -16px rgba(15, 18, 38, 0.14);
 
-  --success: #34d399;
-  --success-bg: rgba(16, 185, 129, 0.12);
-  --success-border: rgba(52, 211, 153, 0.38);
-
-  /* Spacing / radius */
-  --radius-card: 0.75rem;
-  --radius-control: 0.5rem;
+  /* Radii */
+  --radius-card: 1.125rem;
+  --radius-card-lg: 1.375rem;
+  --radius-control: 0.75rem;
 }
 
 @theme inline {
-  --color-background: var(--bg-base);
-  --color-foreground: var(--text-primary);
-  --color-surface-base: var(--bg-base);
-  --color-surface-raised: var(--bg-raised);
-  --color-surface-overlay: var(--bg-overlay);
-  --color-surface-inset: var(--bg-inset);
-  --color-border-subtle: var(--border-subtle);
+  --color-background: var(--bg-page);
+  --color-foreground: var(--ink);
+  --color-surface: var(--bg-surface);
+  --color-soft: var(--bg-soft);
   --color-border-default: var(--border-default);
-  --color-border-strong: var(--border-strong);
-  --color-text-primary: var(--text-primary);
-  --color-text-secondary: var(--text-secondary);
-  --color-text-muted: var(--text-muted);
+  --color-ink: var(--ink);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-sky: var(--sky);
   --color-confirmed: var(--confirmed);
   --color-unclear: var(--unclear);
   --color-missing: var(--missing);
-  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 html {
-  background: var(--bg-base);
-  color: var(--text-primary);
-  color-scheme: dark;
+  background: var(--bg-page);
+  color: var(--ink);
+  color-scheme: light;
 }
 
 body {
-  background: var(--bg-base);
-  color: var(--text-primary);
+  background: var(--bg-page);
+  color: var(--ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Single soft radial glow behind the hero only */
+.hero-glow {
+  background-image:
+    radial-gradient(640px 260px at 30% 0%, rgba(91, 91, 240, 0.12), transparent 70%),
+    radial-gradient(520px 240px at 78% 10%, rgba(42, 167, 245, 0.12), transparent 72%);
 }
 
 /* Visible, consistent keyboard focus ring */
@@ -89,7 +96,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Subtle horizontal scrollbar hiding for mobile tab bar */
+/* Horizontal scrollbar hiding for mobile sticky tab bar */
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -98,11 +105,11 @@ body {
   display: none;
 }
 
-/* Subtle entrance transition for results & panels */
-@keyframes spectwin-fade-in {
+/* Subtle entrance transition for results */
+@keyframes spectwin-fade-up {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -111,20 +118,38 @@ body {
 }
 
 .animate-spectwin-in {
-  animation: spectwin-fade-in 180ms ease-out both;
+  animation: spectwin-fade-up 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Evidence highlight pulse */
+/* Loading skeleton shimmer */
+@keyframes spectwin-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #eef1fb 25%, #f7f8fc 50%, #eef1fb 75%);
+  background-size: 200% 100%;
+  animation: spectwin-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Soft indigo evidence highlight in original request */
 .evidence-highlight {
-  background: rgba(59, 130, 246, 0.28);
-  color: #eff6ff;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.55);
-  padding: 0 2px;
+  background: var(--accent-tint);
+  color: var(--ink);
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--accent-border);
+  padding: 1px 3px;
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-spectwin-in {
+  .animate-spectwin-in,
+  .skeleton-shimmer {
     animation: none;
   }
   *,
