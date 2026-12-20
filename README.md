@@ -1,168 +1,328 @@
 # SpecTwin — Requirements to Testable Reality
 
-SpecTwin transforms vague, incomplete, unstructured client project requests into structured, evidence-backed, editable project briefs. No login or signup is required—open the workspace, paste a request, and begin immediately.
+> Turn vague client requests into clear, evidence-backed, testable project briefs.
 
-**Core principle:** AI proposes. Evidence verifies. Humans approve.
+**SpecTwin** is an AI-assisted requirements intelligence workspace for developers, student teams, freelancers, and project stakeholders. It takes an unstructured client request and turns it into a structured view of what is clear, what needs clarification, what is missing, and what should be discussed before development begins.
 
----
+**Core principle:** **AI proposes. Evidence verifies. Humans approve.**
 
-## Processing Pipeline
-
-1. **Requirement Extraction** — Server-side `POST /api/analyse` calls Google Gemini (`gemini-3.5-flash-lite` primary, `gemini-3.8-flash` fallback, configurable via env vars) to extract atomic requirements, ambiguities, contradictions, missing decisions, clarification questions, deliverables, and brief sections as structured JSON.
-2. **Zod Validation** — Validates both the incoming request (20–5,000 characters) and the LLM JSON payload with Zod. If schema validation fails, the adapter retries once with corrective validation feedback.
-3. **Evidence Verification** — Normalises Unicode quotes, Unicode dash variants, repeated whitespace/line breaks, list bullets/numbering, case, and trailing punctuation. Matched quotes snap to the exact verbatim substring from the original request. Quotes split by ellipses (`...`) or multiple sentences are verified per span. Any remaining non-`MISSING` unverified item triggers one corrective re-quote retry; if it still fails, it is honestly marked `Unverified evidence`.
-4. **Deterministic Checks** — Assigns sequential IDs (`REQ-001`, `DEC-001`, `AMB-001`, `Q-001`, `DEL-001`, `CON-001`), cross-checks vague keywords (`modern`, `fast`, `secure`, `ASAP`, etc.), ensures `UNCLEAR` requirements and payment requests have targeted missing decisions, deduplicates and caps missing decisions at 8, sorts questions (`High` → `Medium` → `Low`), and validates `relatedRequirementId` existence and topic compatibility.
-5. **Human Review** — Single unified workspace with tabs (`Requirements`, `Ambiguities`, `Contradictions`, `Missing Decisions`, `Client Questions`, `Deliverables`, `Project Brief`). Original request stays visible beside the results on desktop. Users can edit requirements, change classifications, add/remove items, resolve decisions, edit questions, and check off deliverables.
-6. **Editable Project Brief** — Generates a clean 9-section Markdown brief live from the single workspace state. Includes **Copy Brief** (Clipboard API + hidden textarea fallback with toast notification), **Download as .md**, and debounced `localStorage` persistence with safe restore validation and a **New analysis** reset control.
+No account or signup is required. Open the workspace, enter a project name, paste a client request, and analyse it.
 
 ---
 
-## Technology Stack
+## Why SpecTwin?
 
-- **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 5
-- **Styling:** Tailwind CSS 4
-- **Validation:** Zod 4
-- **AI Provider:** Google Gemini REST API via a thin server-side adapter (`src/lib/ai/provider.ts`)
-- **Persistence:** React state + browser `localStorage` (no database)
-- **Testing:** Vitest (unit tests), Playwright + Chromium (mocked E2E test), standalone live API smoke script
+Project requests often arrive as informal messages or incomplete descriptions. Phrases such as “make it modern”, “it should be fast”, or “add a secure payment system” can hide important decisions about scope, behaviour, acceptance criteria, and constraints.
 
----
+Starting development before resolving those details can lead to misunderstandings, rework, missed expectations, and scope disputes.
 
-## Environment Variables
+SpecTwin helps teams identify those gaps early. It is designed to support human decision-making—not to silently invent requirements or treat AI suggestions as client-approved scope.
 
-Copy `.env.example` to `.env.local` for local development. Never commit `.env.local` or expose `GEMINI_API_KEY` in client-side code.
+## How It Works
 
-| Variable | Description | Default / Example |
-| --- | --- | --- |
-| `AI_PROVIDER` | AI provider adapter name | `google` |
-| `GEMINI_API_KEY` | Server-side Google Gemini API key | Required (keep secret) |
-| `GEMINI_MODEL` | Primary Gemini model | `gemini-3.5-flash-lite` |
-| `GEMINI_FALLBACK_MODEL` | Fallback Gemini model | `gemini-3.8-flash` |
-| `RATE_LIMIT_MAX_REQUESTS` | Optional per-IP limit per 10-minute window | `30` |
+1. **Enter a request** — Add a project name and paste the client's original request, or use one of the sample requests to explore the workspace.
+2. **Analyse** — The server sends the request to Google Gemini and validates the structured response.
+3. **Review the overview** — Get a plain-English summary, requirement counts, priority questions, evidence confidence, and suggested next steps.
+4. **Inspect the details** — Explore requirements, ambiguities, contradictions, missing decisions, client questions, and deliverables.
+5. **Make it yours** — Edit descriptions, classifications, questions, decisions, deliverables, and brief content. Changes are reflected in the generated brief.
+6. **Share the result** — Copy all client questions as a ready-to-send email, or copy/download the editable project brief as Markdown.
+
+Voice features are optional. Dictation never submits a request automatically.
 
 ---
 
-## Local Setup
+## Core Features
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Configure environment variables:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Add your `GEMINI_API_KEY` to `.env.local`.
-3. Install Playwright Chromium (only needed for E2E tests):
-   ```bash
-   npx playwright install chromium
-   ```
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
-5. Open `http://localhost:3000`.
+### 1. Evidence-Backed Requirement Analysis
 
----
+SpecTwin extracts atomic requirements and classifies them using three explicit labels:
 
-## Commands
-
-| Purpose | Command |
+| Classification | Meaning |
 | --- | --- |
-| Development server | `npm run dev` |
-| Production build | `npm run build` |
-| Start production server | `npm start` |
-| TypeScript check | `npx tsc --noEmit` |
-| Lint | `npm run lint` |
-| Unit tests (Vitest) | `npm test` |
-| Unit tests watch mode | `npm run test:watch` |
-| E2E tests (Playwright, mocked API) | `npm run test:e2e` |
-| Live API smoke test (separate, uses quota) | `npm run test:smoke` |
+| **CONFIRMED** | The request clearly states the capability or outcome. |
+| **UNCLEAR** | Something is requested, but important details or measurable criteria are ambiguous. |
+| **MISSING** | A relevant decision or piece of information has not been specified. |
 
-### Live Smoke Test
+Each requirement can include a source quote, explanation, category, confidence level, and verification status. Verified evidence is matched back to the original request so reviewers can inspect where a finding came from.
 
-The live smoke test (`scripts/live-smoke-test.mjs`) is intentionally excluded from `npm test` so normal unit/E2E runs never consume Gemini quota. Start the server (`npm run dev`), ensure `GEMINI_API_KEY` is set in `.env.local` or the environment, and run:
+An item marked as suggested or missing is not presented as something the client has approved.
 
-```bash
-npm run test:smoke
-```
+### 2. Overview Dashboard
 
-It prints only HTTP status, model used, fallback status, duration, and evidence verification counts (never the API key or full request text). You can override the target URL with `SPECTWIN_SMOKE_URL`.
+The **Overview** tab is the default landing point after analysis. It gives reviewers a quick, plain-English understanding of the result:
 
----
+- A deterministic summary sentence based on the current analysis.
+- Bento-style count cards for clear requirements, items needing clarification, missing decisions, contradictions, and client questions.
+- Short explanations and links to the relevant detail tabs.
+- A next-steps panel to guide review.
+- Up to three high-priority client questions.
+- A button to copy all current clarification questions as a polite email.
+- Evidence verification count, model information, and analysis duration.
+- A **Listen** action that reads the overview aloud.
 
-## Vercel Deployment Steps
+The overview summary and reading script are built from the existing analysis state; they do not trigger additional AI requests.
 
-1. Push the `main` branch to a GitHub repository.
-2. Open [vercel.com/new](https://vercel.com/new) and import the repository.
-3. Keep the Framework Preset as **Next.js** and Root Directory as `./`.
-4. Under **Environment Variables**, add:
-   - `AI_PROVIDER` = `google`
-   - `GEMINI_API_KEY` = `<your secret key>`
-   - `GEMINI_MODEL` = `gemini-3.5-flash-lite`
-   - `GEMINI_FALLBACK_MODEL` = `gemini-3.8-flash`
-5. Click **Deploy**.
-6. Note: `src/app/api/analyse/route.ts` sets `export const maxDuration = 60;` for the Vercel Hobby plan ceiling.
-7. Verify the live deployment in an incognito browser window.
+### 3. Review and Edit Workspace
 
----
+The workspace provides dedicated tabs for:
 
-## Known Limitations
+- **Requirements** — Review, add, edit, remove, and reclassify extracted requirements. Verified quotes can highlight the matching text in the original request.
+- **Ambiguities** — See what wording is vague, why it is unclear, and what to ask the client.
+- **Contradictions** — Review potential conflicts in the request before deciding how they should be resolved.
+- **Missing Decisions** — Track unspecified decisions, review their priority, and mark them as resolved.
+- **Client Questions** — Review, edit, prioritise, add, or remove clarification questions.
+- **Deliverables** — Track deliverables and distinguish explicitly requested items from AI-suggested items.
+- **Project Brief** — Edit the generated brief and preview its Markdown output.
 
-- **In-memory rate limiting:** `/api/analyse` enforces a best-effort limit of 30 requests per IP per 10 minutes (configurable via `RATE_LIMIT_MAX_REQUESTS`) using an in-memory `Map` (`src/lib/rateLimit.ts`). In serverless deployments (such as Vercel), memory is not shared across concurrent instances and resets on cold starts. A shared persistent rate limiter (e.g., Upstash Redis / Vercel KV) is required for strict distributed enforcement in production.
-- **Trusted IP headers:** `getClientIp()` checks `x-vercel-forwarded-for` and `x-real-ip` and falls back to `127.0.0.1` instead of trusting arbitrary client-supplied `x-forwarded-for` headers.
-- **Browser-local persistence:** Project data and edits are stored only in `localStorage` on the current browser and are not synchronised across devices.
-- **Model non-determinism:** Live AI outputs can vary slightly between runs, and occasional upstream provider timeouts (e.g., 15s per attempt) can trigger a fallback or return HTTP `504`.
-- **No automated auth / database:** Intentionally omitted for Round 2 so judges can test immediately without sign-in.
+The original request remains available as the evidence source. Human edits are reflected in the project brief.
 
----
+### 4. Editable Project Brief
 
-## Voice Input and Output
+SpecTwin generates a nine-section Markdown brief from the current workspace state. The brief is editable and includes:
 
-SpecTwin includes optional browser-native voice features built solely with the Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition` and `speechSynthesis`). No new packages, paid services, or backend audio uploads are used.
+- Project overview
+- Objectives
+- Functional and project requirements
+- Technical constraints
+- Assumptions requiring approval
+- Relevant clarification and scope details represented by the workspace
 
-- **Dictate client requests:** Click **Dictate request** beside the Original Client Request textarea to dictate into the field. Interim speech appears as a live preview; final results are committed once with spacing and capitalization without modifying existing text or exceeding the 5,000-character limit (truncated at the last whole word if needed). SpecTwin never auto-submits dictated text.
-- **Language selector:** Supports `en-IN` (default), `en-US`, and `hi-IN`, persisted locally in `localStorage`.
-- **Read questions aloud:** On the **Client Questions** tab, reads the currently displayed questions in priority order (`High` → `Medium` → `Low`) with Pause, Resume, and Stop controls.
-- **Read brief aloud:** On the **Project Brief** tab, converts the current editable Markdown brief into natural spoken text and chunks it by sentence to avoid browser cutoffs. Edits made mid-playback, tab switches, or **New analysis** stop playback cleanly.
-- **Voice selection:** Chooses the playback voice from the language of the text being read (`en-IN` → `en-US` → any English voice → browser default for English text).
-- **Browser support:**
-  - Speech input works in **Chrome** and **Edge**. Unsupported browsers (such as Firefox) show a disabled button with a tooltip and no console errors.
-  - Speech output works in most modern browsers that implement `speechSynthesis`.
-- **Privacy & limitations:** Chrome and Edge speech recognition may send audio to the browser vendor's service. SpecTwin itself does not receive or store audio. Language and voice availability vary by browser and OS. Note that Hindi dictation (`hi-IN`) may occasionally produce translated quotes that cannot be verified against the original text, so a caution note is shown when selected.
+Use **Copy Brief** to copy the Markdown, or **Download .md** to save it as a file. The brief is generated from the current state, so edits made during review are carried through.
+
+### 5. Voice Input and Read-Aloud
+
+SpecTwin includes optional browser-native voice features using the Web Speech API. No additional speech packages, paid speech services, or application-server audio uploads are used.
+
+**Voice input**
+- Dictate directly into the original client request field.
+- See interim transcription while speaking.
+- Append final speech to existing text without replacing it.
+- Choose English (India), English (US), or Hindi (India).
+- Dictated text is never submitted automatically.
+
+**Voice output**
+- Listen to the Overview summary, next steps, and top questions.
+- Read Requirements, Ambiguities, Missing Decisions, Deliverables, Client Questions, and the Project Brief aloud.
+- Use the shared mini-player to pause, resume, stop, and change playback speed (0.9×, 1×, or 1.25×).
+- Playback is cancelled when relevant content changes, the user switches tabs, starts a new analysis, or leaves the component.
+
+Speech output uses sentence-based chunks and prefers an English voice appropriate to the selected language when available.
+
+**Browser and privacy notes**
+- Speech recognition is supported in browsers that expose `SpeechRecognition` or `webkitSpeechRecognition`; Chrome and Edge are the recommended browsers.
+- Speech synthesis depends on browser and operating-system support and available voices.
+- Browser speech recognition may process audio through the browser vendor's service. SpecTwin does not receive or store the audio itself.
+- Recognition availability can be affected by browser settings, vendor services, network policies, or privacy-focused browser configurations.
 
 ---
 
 ## Screenshots
 
-### Input Screen (Desktop, 1440×900)
-![SpecTwin Input Screen](docs/screenshots/01-input-screen.png)
+### Input and Overview
 
-### Requirements Analysis Tab
-![Requirements Analysis](docs/screenshots/02-requirements-analysis.png)
+![SpecTwin input screen](docs/screenshots/01-input-screen.png)
 
-### Ambiguities Tab
+![SpecTwin Overview — desktop](docs/screenshots/02-overview-desktop.png)
+
+### Requirements and Review Tabs
+
+![Requirements analysis](docs/screenshots/02-requirements-analysis.png)
+
 ![Ambiguities](docs/screenshots/03-ambiguities.png)
 
-### Missing Decisions Tab
-![Missing Decisions](docs/screenshots/04-missing-decisions.png)
+![Missing decisions](docs/screenshots/04-missing-decisions.png)
 
-### Client Questions Tab
-![Client Questions](docs/screenshots/05-client-questions.png)
+![Client questions](docs/screenshots/05-client-questions.png)
 
-### Deliverables Tab
 ![Deliverables](docs/screenshots/06-deliverables.png)
 
-### Project Brief Tab
-![Project Brief](docs/screenshots/07-project-brief.png)
+### Editable Project Brief
 
-### Copy Brief Success Toast
-![Copy Brief Success Toast](docs/screenshots/08-copy-brief-toast.png)
+![Project brief](docs/screenshots/07-project-brief.png)
 
-### Mobile Views (375×812)
-![Mobile Analysis View](docs/screenshots/09-mobile-analysis.png)
-![Mobile Project Brief View](docs/screenshots/10-mobile-brief.png)
+![Copy brief confirmation](docs/screenshots/08-copy-brief-toast.png)
 
-### Voice Input & Read-Aloud (Placeholders — Capture Manually in Chrome)
-- _Placeholder: `docs/screenshots/11-voice-listening.png` — Listening state showing the microphone control and live transcription preview._
-- _Placeholder: `docs/screenshots/12-voice-read-aloud.png` — Read-aloud controls (Pause / Resume / Stop) visible in the application._
+### Mobile Views
+
+![Mobile Overview](docs/screenshots/09-mobile-overview.png)
+
+![Mobile analysis](docs/screenshots/09-mobile-analysis.png)
+
+![Mobile project brief](docs/screenshots/10-mobile-brief.png)
+
+---
+
+## Technology Stack
+
+| Area | Technology |
+| --- | --- |
+| Framework | Next.js 16 App Router |
+| UI | React 19, TypeScript 5 |
+| Styling | Tailwind CSS 4 |
+| Schema validation | Zod 4 |
+| AI provider | Google Gemini REST API |
+| Primary model | `gemini-3.5-flash-lite` |
+| Fallback model | `gemini-3.8-flash` |
+| Voice | Browser Web Speech API |
+| Local persistence | Browser `localStorage` |
+| Unit testing | Vitest |
+| End-to-end testing | Playwright |
+
+The AI provider is accessed through a server-side adapter. The Gemini API key is not intended to be exposed to browser code.
+
+## Processing and Verification Pipeline
+
+The analysis endpoint is `POST /api/analyse`. The pipeline is designed to validate and verify AI output before it is presented for review.
+
+1. **Request validation** — Validates the incoming request, including the supported 20–5,000 character range.
+2. **AI extraction** — Calls the configured Gemini model to produce structured requirements, ambiguities, contradictions, missing decisions, clarification questions, deliverables, and brief content.
+3. **Schema validation** — Validates the structured response with Zod. Invalid model output can be retried with corrective validation feedback.
+4. **Evidence verification** — Normalises common formatting differences when matching model-provided quotes to the original request. Verified quotes are anchored to the exact original substring.
+5. **Corrective evidence pass** — Attempts a corrective re-quote for unverified non-missing items. Items that still cannot be verified are identified as unverified rather than represented as verified evidence.
+6. **Deterministic checks** — Applies consistency checks, assigns stable item IDs, checks related requirement references, identifies common vague terms, deduplicates/caps missing decisions, and sorts questions by priority.
+7. **Human review and editing** — Presents the validated result in the workspace. Users remain responsible for accepting, changing, or removing findings.
+
+The Overview's plain-English summary, question email, and speech scripts are deterministic builders based on the current analysis state; they do not call the AI provider again.
+
+## Project Structure
+
+A high-level map of the main application areas:
+
+```text
+src/
+├── app/
+│   └── api/analyse/       # Server-side analysis endpoint
+├── components/            # Input, overview, review panels, brief, and UI
+└── lib/
+    ├── ai/                 # AI provider adapter
+    ├── demo/               # Pre-computed demo analysis
+    ├── schemas/            # Zod schemas and analysis types
+    └── voice/              # Browser voice hooks and helpers
+
+scripts/                    # Smoke test and screenshot capture
+docs/screenshots/            # Product screenshots
+```
+
+## Local Setup
+
+### Requirements
+
+- Node.js compatible with the installed Next.js version
+- npm
+- A Google Gemini API key for live analysis
+- Chromium installed through Playwright if you want to run E2E tests
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/anasahamed97/SpecTwin.git
+cd SpecTwin
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure environment variables
+
+Copy the example environment file:
+
+```bash
+cp .env.example .env.local
+```
+
+Add your Gemini API key to `.env.local`. Keep this file private and never commit it.
+
+### 4. Start the development server
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### 5. Install Playwright Chromium (for E2E tests)
+
+```bash
+npx playwright install chromium
+```
+
+## Environment Variables
+
+| Variable | Purpose | Default / Requirement |
+| --- | --- | --- |
+| `AI_PROVIDER` | Selects the AI provider adapter | `google` |
+| `GEMINI_API_KEY` | Server-side Gemini API key | Required for live AI analysis |
+| `GEMINI_MODEL` | Primary Gemini model | `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | Fallback Gemini model | `gemini-3.8-flash` |
+| `RATE_LIMIT_MAX_REQUESTS` | Per-IP request limit per 10-minute window | `30` |
+
+See `.env.example` for the repository's current environment template. Do not place secrets in client-side variables or commit `.env.local`.
+
+## Available Commands
+
+| Task | Command |
+| --- | --- |
+| Start development server | `npm run dev` |
+| Create production build | `npm run build` |
+| Start production server | `npm start` |
+| Run ESLint | `npm run lint` |
+| TypeScript check | `npx tsc --noEmit` |
+| Run unit tests | `npm test` |
+| Run Vitest in watch mode | `npm run test:watch` |
+| Run Playwright E2E tests | `npm run test:e2e` |
+| Run live API smoke test | `npm run test:smoke` |
+
+### Live API Smoke Test
+
+The live smoke test is separate from the normal unit and E2E test commands so routine tests do not consume Gemini API quota.
+
+Start the development server, make sure the API key is available in the environment, and run:
+
+```bash
+npm run test:smoke
+```
+
+The script reports operational details such as HTTP status, model used, fallback status, duration, and evidence verification counts. It does not print the API key or the full client request. Set `SPECTWIN_SMOKE_URL` to target a different running instance.
+
+## Deployment
+
+SpecTwin is designed to deploy as a Next.js application on Vercel or another compatible platform.
+
+For Vercel:
+
+1. Push the repository to GitHub.
+2. Import the repository into Vercel.
+3. Keep the framework preset as **Next.js** and the root directory as the repository root.
+4. Configure the required server-side environment variables for the deployment environment.
+5. Deploy and test the live application in a fresh browser session.
+
+The analysis route configures a maximum duration for the Vercel Hobby plan. Confirm the current deployment platform's execution limits and environment settings before production use.
+
+## Privacy and Data Handling
+
+- No account or signup is required.
+- The application does not use a project database; workspace persistence is browser-local through `localStorage`.
+- Browser-local saved work is not synchronised across devices.
+- The Gemini API key is used on the server side and must remain secret.
+- Voice recognition may rely on browser-vendor services. SpecTwin does not store or receive the audio stream itself.
+- Do not submit confidential client information unless you are authorised to process it with the configured AI provider.
+
+## Known Limitations
+
+- **Browser-local persistence:** Saved analysis and edits remain in the current browser's local storage. Clearing browser data or switching devices will not carry the workspace over.
+- **Best-effort rate limiting:** The current in-memory rate limiter is not shared across serverless instances and can reset on cold starts. It is not a substitute for a distributed production rate limiter.
+- **Model variability:** AI results may vary between requests. Provider timeouts or quota limits can trigger fallback behaviour or an analysis error.
+- **Evidence limitations:** A model-generated quote may not be verifiable against the original wording. Such evidence should remain visibly unverified and be reviewed by a person.
+- **Voice availability:** Browser speech recognition and synthesis vary by browser, operating system, language, and service availability.
+- **Human approval remains essential:** Suggested deliverables, inferred gaps, and AI classifications are review aids—not a substitute for agreement with the client.
+
+## Project Status
+
+SpecTwin is being developed for **CodeUnited India 2026 — Round 2** by **Team CODESMITHS**. The focus is a working, independently testable product that helps teams clarify project scope before implementation.
+
+---
+
+**Built around one simple idea: make project expectations clear before the code is written.**
