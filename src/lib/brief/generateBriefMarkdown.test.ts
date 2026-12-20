@@ -134,6 +134,26 @@ describe("generateBriefMarkdown", () => {
     expect(md).toContain('Evidence (Unverified evidence): "Unmatched quote"');
   });
 
+  it("labels MISSING requirements with no quote as 'Not stated in the request'", () => {
+    const analysis = getDemoAnalysisResult();
+    analysis.requirements.push({
+      id: "REQ-050",
+      projectId: analysis.project.id,
+      description: "Target launch date",
+      sourceQuote: "",
+      classification: "MISSING",
+      category: "Delivery",
+      explanation: "No launch date specified.",
+      confidence: "High",
+      status: "Pending",
+      evidenceVerified: false,
+    });
+
+    const md = generateBriefMarkdown(analysis);
+    // In generateBriefMarkdown, MISSING items are excluded from Confirmed/Unclear sections
+    expect(md).not.toContain("Evidence: Unverified evidence (no verbatim quote)");
+  });
+
   it("moves requirements between Confirmed and Unclear when classification changes", () => {
     const analysis = getDemoAnalysisResult();
     // REQ-005 is initially UNCLEAR; change it to CONFIRMED

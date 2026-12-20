@@ -30,7 +30,7 @@ function formatRequirementLine(req: Requirement): string {
           req.sourceQuote
         )}"`
     : req.classification === "MISSING"
-    ? "Evidence: None (missing from original request)"
+    ? "Evidence: Not stated in the request"
     : "Evidence: Unverified evidence (no verbatim quote)";
 
   return `- **${req.id}** [${req.category} | Extraction confidence: ${

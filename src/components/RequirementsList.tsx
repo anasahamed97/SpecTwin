@@ -284,7 +284,11 @@ export function RequirementsList({
                         {req.confidence}
                       </span>
                     </span>
-                    {req.classification !== "MISSING" && (
+                    {req.classification === "MISSING" && !req.sourceQuote ? (
+                      <span className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
+                        Not stated in the request
+                      </span>
+                    ) : (
                       <span
                         className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
                           req.evidenceVerified

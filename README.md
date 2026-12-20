@@ -38,6 +38,7 @@ Copy `.env.example` to `.env.local` for local development. Never commit `.env.lo
 | `GEMINI_API_KEY` | Server-side Google Gemini API key | Required (keep secret) |
 | `GEMINI_MODEL` | Primary Gemini model | `gemini-3.5-flash-lite` |
 | `GEMINI_FALLBACK_MODEL` | Fallback Gemini model | `gemini-3.8-flash` |
+| `RATE_LIMIT_MAX_REQUESTS` | Optional per-IP limit per 10-minute window | `30` |
 
 ---
 
@@ -108,7 +109,7 @@ It prints only HTTP status, model used, fallback status, duration, and evidence 
 
 ## Known Limitations
 
-- **In-memory rate limiting:** `/api/analyse` enforces a best-effort limit of 10 requests per IP per 10 minutes using an in-memory `Map` (`src/lib/rateLimit.ts`). In serverless deployments (such as Vercel), memory is not shared across concurrent instances and resets on cold starts. A shared persistent rate limiter (e.g., Upstash Redis / Vercel KV) is required for strict distributed enforcement in production.
+- **In-memory rate limiting:** `/api/analyse` enforces a best-effort limit of 30 requests per IP per 10 minutes (configurable via `RATE_LIMIT_MAX_REQUESTS`) using an in-memory `Map` (`src/lib/rateLimit.ts`). In serverless deployments (such as Vercel), memory is not shared across concurrent instances and resets on cold starts. A shared persistent rate limiter (e.g., Upstash Redis / Vercel KV) is required for strict distributed enforcement in production.
 - **Trusted IP headers:** `getClientIp()` checks `x-vercel-forwarded-for` and `x-real-ip` and falls back to `127.0.0.1` instead of trusting arbitrary client-supplied `x-forwarded-for` headers.
 - **Browser-local persistence:** Project data and edits are stored only in `localStorage` on the current browser and are not synchronised across devices.
 - **Model non-determinism:** Live AI outputs can vary slightly between runs, and occasional upstream provider timeouts (e.g., 15s per attempt) can trigger a fallback or return HTTP `504`.
