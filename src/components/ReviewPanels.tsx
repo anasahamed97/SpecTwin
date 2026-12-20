@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectBriefPanel } from "@/components/ProjectBriefPanel";
 import { RequirementsList } from "@/components/RequirementsList";
+import { SpeechPlaybackControls } from "@/components/SpeechPlaybackControls";
+import { generateBriefMarkdown } from "@/lib/brief/generateBriefMarkdown";
 import {
   AnalysisResult,
   DeliverableSourceType,
@@ -11,6 +13,12 @@ import {
   RequirementCategory,
   RequirementClassification,
 } from "@/lib/schemas/analysis";
+import { useSpeechSynthesisController } from "@/lib/voice/useSpeechSynthesis";
+import {
+  buildQuestionsSpeechChunks,
+  chunkTextIntoSentences,
+  markdownToSpeechText,
+} from "@/lib/voice/voiceHelpers";
 
 type ReviewTab =
   | "requirements"
@@ -29,6 +37,7 @@ const PRIORITY_BADGE_STYLES: Record<PriorityLevel, string> = {
 
 interface ReviewPanelsProps {
   analysis: AnalysisResult;
+  speechCancelSignal?: number;
   onEditRequirement: (
     id: string,
     patch: { description?: string; sourceQuote?: string }
@@ -68,6 +77,7 @@ interface ReviewPanelsProps {
 
 export function ReviewPanels({
   analysis,
+  speechCancelSignal = 0,
   onEditRequirement,
   onChangeRequirementClassification,
   onAddRequirement,
@@ -84,6 +94,76 @@ export function ReviewPanels({
   onUpdateBrief,
 }: ReviewPanelsProps) {
   const [activeTab, setActiveTab] = useState<ReviewTab>("requirements");
+  const speech = useSpeechSynthesisController();
+  const stopSpeech = speech.stop;
+
+  const briefMarkdown = useMemo(
+    () => generateBriefMarkdown(analysis),
+    [analysis]
+  );
+  const questionsFingerprint = useMemo(
+    () =>
+      JSON.stringify(
+        analysis.clarificationQuestions.map((q) => [q.id, q.priority, q.question])
+      ),
+    [analysis.clarificationQuestions]
+  );
+  const spokenQuestionsFingerprintRef = useRef<string | null>(null);
+  const spokenBriefRef = useRef<string | null>(null);
+
+  // Stop speech when parent signals New analysis / Analyse
+  useEffect(() => {
+    if (speechCancelSignal > 0) {
+      stopSpeech();
+    }
+  }, [speechCancelSignal, stopSpeech]);
+
+  // Stop speech if the currently read questions or brief are edited mid-playback
+  useEffect(() => {
+    if (
+      speech.activeSessionId === "questions" &&
+      spokenQuestionsFingerprintRef.current !== null &&
+      spokenQuestionsFingerprintRef.current !== questionsFingerprint
+    ) {
+      spokenQuestionsFingerprintRef.current = null;
+      stopSpeech();
+    }
+  }, [questionsFingerprint, speech.activeSessionId, stopSpeech]);
+
+  useEffect(() => {
+    if (
+      speech.activeSessionId === "brief" &&
+      spokenBriefRef.current !== null &&
+      spokenBriefRef.current !== briefMarkdown
+    ) {
+      spokenBriefRef.current = null;
+      stopSpeech();
+    }
+  }, [briefMarkdown, speech.activeSessionId, stopSpeech]);
+
+  function handleTabChange(nextTab: ReviewTab) {
+    if (nextTab !== activeTab) {
+      stopSpeech();
+      spokenQuestionsFingerprintRef.current = null;
+      spokenBriefRef.current = null;
+      setActiveTab(nextTab);
+    }
+  }
+
+  function handleReadQuestionsAloud() {
+    const chunks = buildQuestionsSpeechChunks(analysis.clarificationQuestions);
+    spokenQuestionsFingerprintRef.current = questionsFingerprint;
+    spokenBriefRef.current = null;
+    speech.speak("questions", chunks);
+  }
+
+  function handleReadBriefAloud() {
+    const spokenText = markdownToSpeechText(briefMarkdown);
+    const chunks = chunkTextIntoSentences(spokenText);
+    spokenBriefRef.current = briefMarkdown;
+    spokenQuestionsFingerprintRef.current = null;
+    speech.speak("brief", chunks);
+  }
 
   // Client Questions edit/add state
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(
@@ -182,7 +262,7 @@ export function ReviewPanels({
               role="tab"
               type="button"
               aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                 isActive
                   ? "border-blue-500/60 bg-blue-600/20 text-blue-200"
@@ -418,14 +498,43 @@ export function ReviewPanels({
                 Medium, then Low.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAddQuestion((prev) => !prev)}
-              className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-blue-500/50 bg-blue-600/20 px-3 py-1.5 text-xs font-medium text-blue-200 hover:bg-blue-600/30"
-            >
-              {showAddQuestion ? "Cancel" : "+ Add Question"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {speech.isSupported &&
+                (speech.activeSessionId === "questions" &&
+                speech.status !== "idle" ? (
+                  <SpeechPlaybackControls
+                    status={speech.status}
+                    onPause={speech.pause}
+                    onResume={speech.resume}
+                    onStop={() => {
+                      spokenQuestionsFingerprintRef.current = null;
+                      speech.stop();
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReadQuestionsAloud}
+                    disabled={analysis.clarificationQuestions.length === 0}
+                    className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Read questions aloud
+                  </button>
+                ))}
+              <button
+                type="button"
+                onClick={() => setShowAddQuestion((prev) => !prev)}
+                className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-blue-500/50 bg-blue-600/20 px-3 py-1.5 text-xs font-medium text-blue-200 hover:bg-blue-600/30"
+              >
+                {showAddQuestion ? "Cancel" : "+ Add Question"}
+              </button>
+            </div>
           </div>
+          {speech.error && speech.activeSessionId === "questions" && (
+            <p role="alert" className="text-xs text-red-300">
+              {speech.error}
+            </p>
+          )}
 
           {showAddQuestion && (
             <form
@@ -790,7 +899,25 @@ export function ReviewPanels({
       )}
 
       {activeTab === "brief" && (
-        <ProjectBriefPanel analysis={analysis} onUpdateBrief={onUpdateBrief} />
+        <ProjectBriefPanel
+          analysis={analysis}
+          onUpdateBrief={onUpdateBrief}
+          speech={{
+            isSupported: speech.isSupported,
+            isActive:
+              speech.activeSessionId === "brief" && speech.status !== "idle",
+            status: speech.status,
+            error:
+              speech.activeSessionId === "brief" ? speech.error : null,
+            onReadAloud: handleReadBriefAloud,
+            onPause: speech.pause,
+            onResume: speech.resume,
+            onStop: () => {
+              spokenBriefRef.current = null;
+              speech.stop();
+            },
+          }}
+        />
       )}
     </div>
   );

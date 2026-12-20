@@ -1,12 +1,26 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SpeechPlaybackControls } from "@/components/SpeechPlaybackControls";
 import { generateBriefMarkdown } from "@/lib/brief/generateBriefMarkdown";
 import { AnalysisResult, ProjectBrief } from "@/lib/schemas/analysis";
+import { SpeechStatus } from "@/lib/voice/useSpeechSynthesis";
+
+interface BriefSpeechProps {
+  isSupported: boolean;
+  isActive: boolean;
+  status: SpeechStatus;
+  error: string | null;
+  onReadAloud: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onStop: () => void;
+}
 
 interface ProjectBriefPanelProps {
   analysis: AnalysisResult;
   onUpdateBrief: (patch: Partial<ProjectBrief>) => void;
+  speech?: BriefSpeechProps;
 }
 
 function copyWithFallback(text: string): boolean {
@@ -31,6 +45,7 @@ function copyWithFallback(text: string): boolean {
 export function ProjectBriefPanel({
   analysis,
   onUpdateBrief,
+  speech,
 }: ProjectBriefPanelProps) {
   const [toast, setToast] = useState<{
     type: "success" | "error";
@@ -110,7 +125,24 @@ export function ProjectBriefPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {speech?.isSupported &&
+            (speech.isActive ? (
+              <SpeechPlaybackControls
+                status={speech.status}
+                onPause={speech.onPause}
+                onResume={speech.onResume}
+                onStop={speech.onStop}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={speech.onReadAloud}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-700"
+              >
+                Read brief aloud
+              </button>
+            ))}
           <button
             type="button"
             onClick={() => void handleCopyBrief()}
@@ -127,6 +159,12 @@ export function ProjectBriefPanel({
           </button>
         </div>
       </div>
+
+      {speech?.error && (
+        <p role="alert" className="text-xs text-red-300">
+          {speech.error}
+        </p>
+      )}
 
       {toast && (
         <div
