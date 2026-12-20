@@ -579,7 +579,7 @@ export function RequestInputPanel() {
                   Project Request Input
                 </h2>
                 <p className="text-sm text-slate-400">
-                  Original client wording remains visible for evidence checks.
+                  Paste a project request or load the sample
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">

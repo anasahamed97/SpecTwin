@@ -1,14 +1,25 @@
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import {
   LLMAnalysisPayload,
   LLMAnalysisPayloadSchema,
 } from "@/lib/schemas/analysis";
+
+const RequoteResponseSchema = z.object({
+  requotes: z.array(
+    z.object({
+      index: z.number().int().min(0),
+      sourceQuote: z.string(),
+    })
+  ),
+});
 
 export type AIProviderErrorCode =
   | "AI_NOT_CONFIGURED"
   | "UNSUPPORTED_PROVIDER"
   | "AI_TIMEOUT"
   | "AI_RATE_LIMITED"
+  | "AI_QUOTA_EXHAUSTED"
+  | "AI_SAFETY_BLOCKED"
   | "AI_PROVIDER_ERROR"
   | "MALFORMED_AI_RESPONSE"
   | "SCHEMA_VALIDATION_FAILED";
@@ -44,12 +55,22 @@ export interface AIProviderResponse {
   totalDurationMs: number;
 }
 
+export interface RequoteCandidate {
+  index: number;
+  description: string;
+  currentQuote: string;
+}
+
 export interface AIProviderAdapter {
   readonly providerName: string;
   analyseRequest(params: {
     projectName: string;
     originalRequest: string;
   }): Promise<AIProviderResponse>;
+  requoteUnverifiedEvidence(params: {
+    originalRequest: string;
+    failingItems: RequoteCandidate[];
+  }): Promise<Array<{ index: number; sourceQuote: string }>>;
 }
 
 export interface GeminiAdapterConfig {
@@ -263,10 +284,14 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     }
 
     if (response.status === 429) {
+      const bodyText = await response.text().catch(() => "");
+      const isQuota = /quota|RESOURCE_EXHAUSTED/i.test(bodyText);
       throw new AIProviderError(
-        "AI provider rate limit reached. Please wait a moment and retry.",
+        isQuota
+          ? "AI provider quota has been exhausted. Please check your Gemini billing/quota and try again."
+          : "AI provider rate limit reached. Please wait a moment and retry.",
         {
-          code: "AI_RATE_LIMITED",
+          code: isQuota ? "AI_QUOTA_EXHAUSTED" : "AI_RATE_LIMITED",
           status: 429,
           retryable: true,
         }
@@ -274,11 +299,8 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     }
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
       throw new AIProviderError(
-        `AI provider request failed (${response.status})${
-          errorText ? `: ${errorText.slice(0, 200)}` : "."
-        }`,
+        `AI provider request failed with HTTP ${response.status}. Please retry shortly.`,
         {
           code: "AI_PROVIDER_ERROR",
           status: response.status >= 500 ? 502 : response.status,
@@ -288,12 +310,28 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     }
 
     const body = (await response.json()) as {
+      promptFeedback?: { blockReason?: string };
       candidates?: Array<{
+        finishReason?: string;
         content?: {
           parts?: Array<{ text?: string }>;
         };
       }>;
     };
+
+    if (
+      body.promptFeedback?.blockReason ||
+      body.candidates?.[0]?.finishReason === "SAFETY"
+    ) {
+      throw new AIProviderError(
+        "The AI provider blocked this request due to safety filters. Please rephrase the request and try again.",
+        {
+          code: "AI_SAFETY_BLOCKED",
+          status: 422,
+          retryable: false,
+        }
+      );
+    }
 
     const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
@@ -433,6 +471,42 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         retryable: true,
       }
     );
+  }
+
+  public async requoteUnverifiedEvidence(params: {
+    originalRequest: string;
+    failingItems: RequoteCandidate[];
+  }): Promise<Array<{ index: number; sourceQuote: string }>> {
+    if (!this.apiKey || params.failingItems.length === 0) {
+      return [];
+    }
+
+    const prompt = `You are verifying requirement evidence quotes.
+For each failing item below, find the exact contiguous substring from the Original Request that supports it and copy it character-for-character into "sourceQuote".
+If no verbatim substring in the Original Request supports the item, set "sourceQuote" to "".
+Do NOT invent, paraphrase, or combine non-contiguous text.
+
+Return ONLY valid JSON matching:
+{ "requotes": [{ "index": 0, "sourceQuote": "exact substring or empty string" }] }
+
+Failing items:
+${JSON.stringify(params.failingItems, null, 2)}
+
+Original Request:
+"""
+${params.originalRequest}
+"""`;
+
+    try {
+      const attempt = await this.invokeWithFallback(prompt);
+      const parsed = RequoteResponseSchema.safeParse(attempt.rawJson);
+      if (!parsed.success) {
+        return [];
+      }
+      return parsed.data.requotes;
+    } catch {
+      return [];
+    }
   }
 }
 

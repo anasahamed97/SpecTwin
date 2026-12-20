@@ -1,4 +1,9 @@
 import {
+  normalizeWithIndexMap,
+  verifyAndSnapEvidence,
+} from "@/lib/pipeline/evidenceVerification";
+import { enforceRelatedIdIntegrity } from "@/lib/pipeline/relatedIdIntegrity";
+import {
   Ambiguity,
   AnalysisResult,
   ClarificationQuestion,
@@ -273,20 +278,10 @@ export function verifySourceQuote(
   sourceQuote: string,
   originalRequest: string
 ): boolean {
-  const trimmedQuote = sourceQuote.trim();
-  if (!trimmedQuote) {
-    return false;
-  }
-
-  const normalizedRequest = normalizeForEvidence(originalRequest);
-  const normalizedQuote = normalizeForEvidence(trimmedQuote);
-
-  if (!normalizedQuote || normalizedQuote.length < 3) {
-    return false;
-  }
-
-  return normalizedRequest.includes(normalizedQuote);
+  return verifyAndSnapEvidence(sourceQuote, originalRequest).verified;
 }
+
+export { normalizeWithIndexMap, verifyAndSnapEvidence };
 
 /**
  * Cross-checks the original request against a deterministic vague-word list
@@ -344,22 +339,21 @@ export function processAnalysisPayload(params: {
   const requirements: Requirement[] = params.payload.requirements.map(
     (req, index) => {
       const isMissing = req.classification === "MISSING";
-      const trimmedQuote = req.sourceQuote.trim();
-      const evidenceVerified = isMissing
-        ? false
-        : verifySourceQuote(trimmedQuote, params.originalRequest);
+      const match = isMissing
+        ? { verified: false, snappedQuote: "" }
+        : verifyAndSnapEvidence(req.sourceQuote, params.originalRequest);
 
       return {
         id: formatIndexId("REQ", index),
         projectId: params.projectId,
         description: req.description.trim(),
-        sourceQuote: trimmedQuote,
+        sourceQuote: match.snappedQuote,
         classification: req.classification,
         category: req.category,
         explanation: req.explanation.trim(),
         confidence: req.confidence,
         status: "Pending",
-        evidenceVerified,
+        evidenceVerified: match.verified,
       };
     }
   );
@@ -434,6 +428,14 @@ export function processAnalysisPayload(params: {
     })
   );
 
+  const validatedRelations = enforceRelatedIdIntegrity({
+    requirements,
+    missingDecisions,
+    clarificationQuestions,
+    ambiguities,
+    contradictions,
+  });
+
   return {
     project: {
       id: params.projectId,
@@ -443,11 +445,11 @@ export function processAnalysisPayload(params: {
       updatedAt: timestamp,
     },
     requirements,
-    missingDecisions,
-    ambiguities,
-    contradictions,
+    missingDecisions: validatedRelations.missingDecisions,
+    ambiguities: validatedRelations.ambiguities,
+    contradictions: validatedRelations.contradictions,
     deliverables,
-    clarificationQuestions,
+    clarificationQuestions: validatedRelations.clarificationQuestions,
     brief: {
       overview: params.payload.overview.trim(),
       objectives: params.payload.objectives.map((item) => item.trim()),

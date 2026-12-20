@@ -144,6 +144,51 @@ describe("GoogleGeminiAdapter", () => {
       })
     ).rejects.toBeInstanceOf(AIProviderError);
   });
+
+  it("returns corrective requotes when requoteUnverifiedEvidence succeeds", async () => {
+    const adapter = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      fetchImpl: async () =>
+        makeGeminiResponse({
+          requotes: [{ index: 0, sourceQuote: "Users should be able to register" }],
+        }),
+    });
+
+    const requotes = await adapter.requoteUnverifiedEvidence({
+      originalRequest: "Users should be able to register.",
+      failingItems: [
+        {
+          index: 0,
+          description: "User registration",
+          currentQuote: "Paraphrased registration",
+        },
+      ],
+    });
+
+    expect(requotes).toEqual([
+      { index: 0, sourceQuote: "Users should be able to register" },
+    ]);
+  });
+
+  it("returns empty array when corrective requote fails or returns invalid JSON", async () => {
+    const adapter = new GoogleGeminiAdapter({
+      apiKey: "test-key",
+      fetchImpl: async () => new Response("Server error", { status: 500 }),
+    });
+
+    const requotes = await adapter.requoteUnverifiedEvidence({
+      originalRequest: "Users should be able to register.",
+      failingItems: [
+        {
+          index: 0,
+          description: "User registration",
+          currentQuote: "Paraphrased registration",
+        },
+      ],
+    });
+
+    expect(requotes).toEqual([]);
+  });
 });
 
 describe("POST /api/analyse", () => {
