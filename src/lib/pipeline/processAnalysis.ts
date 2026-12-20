@@ -31,6 +31,226 @@ const PRIORITY_ORDER: Record<PriorityLevel, number> = {
   Low: 2,
 };
 
+const MAX_MISSING_DECISIONS = 8;
+
+const STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "that",
+  "this",
+  "what",
+  "which",
+  "will",
+  "must",
+  "should",
+  "need",
+  "needed",
+  "are",
+  "from",
+  "into",
+  "have",
+  "be",
+  "to",
+  "of",
+  "in",
+  "on",
+  "or",
+  "a",
+  "an",
+]);
+
+function extractTopicTokens(text: string): Set<string> {
+  return new Set(
+    normalizeForEvidence(text)
+      .split(" ")
+      .filter((token) => token.length > 2 && !STOP_WORDS.has(token))
+  );
+}
+
+function areDecisionsSimilar(a: string, b: string): boolean {
+  const normA = normalizeForEvidence(a);
+  const normB = normalizeForEvidence(b);
+  if (!normA || !normB) return false;
+  if (normA.includes(normB) || normB.includes(normA)) return true;
+
+  const topicPairs: Array<[string, string[]]> = [
+    ["payment_gateway", ["payment gateway", "payment provider", "stripe", "paypal", "razorpay"]],
+    ["currencies", ["currency", "currencies"]],
+    ["refund", ["refund", "refunds", "return policy"]],
+    ["performance", ["page load", "page-load", "latency", "response time", "performance threshold", "fast"]],
+    ["mobile", ["mobile", "responsive", "breakpoint", "browsers", "screen resolution"]],
+    ["deadline", ["launch date", "delivery date", "deadline", "asap", "timeline", "schedule"]],
+    ["design", ["modern", "brand guideline", "design system", "ui style", "visual design"]],
+  ];
+
+  for (const [, keywords] of topicPairs) {
+    const aMatches = keywords.some((kw) => normA.includes(normalizeForEvidence(kw)));
+    const bMatches = keywords.some((kw) => normB.includes(normalizeForEvidence(kw)));
+    if (aMatches && bMatches) return true;
+  }
+
+  const tokensA = extractTopicTokens(a);
+  const tokensB = extractTopicTokens(b);
+  if (tokensA.size === 0 || tokensB.size === 0) return false;
+
+  let overlap = 0;
+  for (const token of tokensA) {
+    if (tokensB.has(token)) overlap += 1;
+  }
+  const minSize = Math.min(tokensA.size, tokensB.size);
+  return overlap / minSize >= 0.7;
+}
+
+function buildTargetedDecisionForUnclear(req: Requirement): {
+  description: string;
+  priority: PriorityLevel;
+} {
+  const combined = normalizeForEvidence(`${req.description} ${req.sourceQuote}`);
+
+  if (combined.includes("fast") || combined.includes("performance") || combined.includes("quickly")) {
+    return {
+      description: "Define maximum acceptable page-load time or measurable performance threshold.",
+      priority: "Medium",
+    };
+  }
+  if (combined.includes("mobile") || combined.includes("responsive")) {
+    return {
+      description: "Specify supported mobile devices, operating systems, browsers, and responsive breakpoints.",
+      priority: "Medium",
+    };
+  }
+  if (combined.includes("secure") || combined.includes("security") || combined.includes("private")) {
+    return {
+      description: "Define security requirements, authentication controls, and applicable compliance expectations.",
+      priority: "High",
+    };
+  }
+  if (combined.includes("asap") || combined.includes("deadline") || combined.includes("deliver")) {
+    return {
+      description: "Confirm exact target delivery date and milestone schedule.",
+      priority: "High",
+    };
+  }
+  if (combined.includes("modern") || combined.includes("sleek") || combined.includes("great ui") || combined.includes("user friendly")) {
+    return {
+      description: "Provide brand guidelines, design system, or reference UI examples for visual/UX sign-off.",
+      priority: "Low",
+    };
+  }
+
+  return {
+    description: `Define measurable acceptance criteria for: "${req.description}".`,
+    priority: "Medium",
+  };
+}
+
+function buildMissingDecisions(params: {
+  projectId: string;
+  originalRequest: string;
+  requirements: Requirement[];
+  llmDecisions: LLMAnalysisPayload["missingDecisions"];
+  resolveReqId: (index: number | null | undefined) => string | null;
+}): MissingDecision[] {
+  const candidates: Array<{
+    description: string;
+    relatedRequirementId: string | null;
+    priority: PriorityLevel;
+  }> = [];
+
+  const addUnique = (candidate: {
+    description: string;
+    relatedRequirementId: string | null;
+    priority: PriorityLevel;
+  }) => {
+    const trimmed = candidate.description.trim();
+    if (!trimmed) return;
+    const existing = candidates.find((c) => areDecisionsSimilar(c.description, trimmed));
+    if (existing) {
+      if (PRIORITY_ORDER[candidate.priority] < PRIORITY_ORDER[existing.priority]) {
+        existing.priority = candidate.priority;
+      }
+      if (!existing.relatedRequirementId && candidate.relatedRequirementId) {
+        existing.relatedRequirementId = candidate.relatedRequirementId;
+      }
+      return;
+    }
+    candidates.push({
+      description: trimmed,
+      relatedRequirementId: candidate.relatedRequirementId,
+      priority: candidate.priority,
+    });
+  };
+
+  for (const dec of params.llmDecisions) {
+    addUnique({
+      description: dec.description,
+      relatedRequirementId: params.resolveReqId(dec.relatedRequirementIndex),
+      priority: dec.priority,
+    });
+  }
+
+  // Ensure every UNCLEAR requirement has a corresponding missing decision
+  for (const req of params.requirements) {
+    if (req.classification !== "UNCLEAR") continue;
+    const hasLinked = candidates.some((c) => c.relatedRequirementId === req.id);
+    const targeted = buildTargetedDecisionForUnclear(req);
+    const hasSimilar = candidates.some((c) =>
+      areDecisionsSimilar(c.description, targeted.description)
+    );
+    if (!hasLinked && !hasSimilar) {
+      addUnique({
+        description: targeted.description,
+        relatedRequirementId: req.id,
+        priority: targeted.priority,
+      });
+    }
+  }
+
+  // Payment-related requests must surface gateway, currencies, and refund policy
+  const normalizedRequest = normalizeForEvidence(params.originalRequest);
+  const paymentReq = params.requirements.find((r) =>
+    /\b(payment|payments|purchase|checkout|billing|pay)\b/.test(
+      normalizeForEvidence(`${r.description} ${r.sourceQuote}`)
+    )
+  );
+  const isPaymentRequest =
+    Boolean(paymentReq) ||
+    /\b(payment|payments|purchase|checkout|billing)\b/.test(normalizedRequest);
+
+  if (isPaymentRequest) {
+    const paymentReqId = paymentReq?.id ?? null;
+    addUnique({
+      description: "Select payment gateway provider(s) and security/compliance scope.",
+      relatedRequirementId: paymentReqId,
+      priority: "High",
+    });
+    addUnique({
+      description: "Specify supported currencies and tax/pricing rules.",
+      relatedRequirementId: paymentReqId,
+      priority: "High",
+    });
+    addUnique({
+      description: "Define refund policy and cancellation/refund workflow.",
+      relatedRequirementId: paymentReqId,
+      priority: "Medium",
+    });
+  }
+
+  return candidates
+    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
+    .slice(0, MAX_MISSING_DECISIONS)
+    .map((dec, index) => ({
+      id: formatIndexId("DEC", index),
+      projectId: params.projectId,
+      description: dec.description,
+      relatedRequirementId: dec.relatedRequirementId,
+      priority: dec.priority,
+      resolved: false,
+    }));
+}
+
 function formatIndexId(prefix: string, index: number): string {
   return `${prefix}-${String(index + 1).padStart(3, "0")}`;
 }
@@ -184,15 +404,13 @@ export function processAnalysisPayload(params: {
     })
     .filter((item): item is Contradiction => item !== null);
 
-  const missingDecisions: MissingDecision[] =
-    params.payload.missingDecisions.map((dec, index) => ({
-      id: formatIndexId("DEC", index),
-      projectId: params.projectId,
-      description: dec.description.trim(),
-      relatedRequirementId: resolveReqId(dec.relatedRequirementIndex),
-      priority: dec.priority,
-      resolved: false,
-    }));
+  const missingDecisions: MissingDecision[] = buildMissingDecisions({
+    projectId: params.projectId,
+    originalRequest: params.originalRequest,
+    requirements,
+    llmDecisions: params.payload.missingDecisions,
+    resolveReqId,
+  });
 
   const clarificationQuestions: ClarificationQuestion[] =
     params.payload.clarificationQuestions

@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SpecTwin — Requirements to Testable Reality
 
-## Getting Started
+SpecTwin transforms vague, incomplete, unstructured client project requests into structured, evidence-backed, editable project briefs.
 
-First, run the development server:
+**Core principle:** AI proposes. Evidence verifies. Humans approve.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Local Setup
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env.local` and add your Google Gemini API key:
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Description | Default / Required Value |
+| --- | --- | --- |
+| `AI_PROVIDER` | AI provider adapter | `google` |
+| `GEMINI_API_KEY` | Server-side Google Gemini API key | Required (never expose to client) |
+| `GEMINI_MODEL` | Primary Gemini model | `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | Fallback Gemini model | `gemini-3.8-flash` |
 
-## Learn More
+## Vercel Deployment Environment Variables
 
-To learn more about Next.js, take a look at the following resources:
+Set these in **Project Settings -> Environment Variables** on Vercel:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `AI_PROVIDER` = `google`
+- `GEMINI_API_KEY` = `<your secret key>`
+- `GEMINI_MODEL` = `gemini-3.5-flash-lite`
+- `GEMINI_FALLBACK_MODEL` = `gemini-3.8-flash`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm run dev` — Start local Next.js dev server
+- `npm run build` — Production build
+- `npm test` — Run Vitest unit tests
+- `npm run lint` — Run ESLint

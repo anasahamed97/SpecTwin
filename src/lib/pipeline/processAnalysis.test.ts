@@ -144,4 +144,42 @@ describe("processAnalysisPayload", () => {
     expect(AnalysisResultSchema.safeParse(demo).success).toBe(true);
     expect(demo.requirements.every((r) => r.evidenceVerified)).toBe(true);
   });
+
+  it("surfaces payment gateway, currencies, and refund policy for payment requests and caps at 8", () => {
+    const result = processAnalysisPayload({
+      projectId: "proj-pay",
+      projectName: "Store",
+      originalRequest:
+        "Users can purchase items with secure payments. Make it fast and mobile-friendly and deliver ASAP.",
+      payload: {
+        overview: "Store",
+        objectives: [],
+        requirements: [
+          {
+            description: "Payments must be secure",
+            sourceQuote: "secure payments",
+            classification: "UNCLEAR",
+            category: "Security",
+            explanation: "No standard.",
+            confidence: "High",
+          },
+        ],
+        ambiguities: [],
+        contradictions: [],
+        missingDecisions: [],
+        clarificationQuestions: [],
+        deliverables: [],
+        technicalConstraints: [],
+        assumptionsRequiringApproval: [],
+      },
+    });
+
+    const combined = result.missingDecisions
+      .map((d) => d.description.toLowerCase())
+      .join(" | ");
+    expect(combined).toContain("payment gateway");
+    expect(combined).toContain("currencies");
+    expect(combined).toContain("refund");
+    expect(result.missingDecisions.length).toBeLessThanOrEqual(8);
+  });
 });

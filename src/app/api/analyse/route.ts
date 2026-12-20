@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     });
 
     console.info(
-      `[SpecTwin /api/analyse] provider=${provider.providerName} model=${aiResponse.modelUsed} fallbackUsed=${aiResponse.fallbackUsed} retriedValidation=${aiResponse.retriedValidation}`
+      `[SpecTwin /api/analyse] provider=${provider.providerName} model=${aiResponse.modelUsed} fallbackUsed=${aiResponse.fallbackUsed} primaryMs=${aiResponse.primaryDurationMs} fallbackMs=${aiResponse.fallbackDurationMs ?? "n/a"} totalMs=${aiResponse.totalDurationMs} retriedValidation=${aiResponse.retriedValidation}`
     );
 
     return NextResponse.json(
@@ -72,6 +72,9 @@ export async function POST(request: Request) {
           modelUsed: aiResponse.modelUsed,
           fallbackUsed: aiResponse.fallbackUsed,
           retriedValidation: aiResponse.retriedValidation,
+          primaryDurationMs: aiResponse.primaryDurationMs,
+          fallbackDurationMs: aiResponse.fallbackDurationMs,
+          totalDurationMs: aiResponse.totalDurationMs,
         },
         data: processed,
       },

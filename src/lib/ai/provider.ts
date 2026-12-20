@@ -39,6 +39,9 @@ export interface AIProviderResponse {
   modelUsed: string;
   fallbackUsed: boolean;
   retriedValidation: boolean;
+  primaryDurationMs: number;
+  fallbackDurationMs: number | null;
+  totalDurationMs: number;
 }
 
 export interface AIProviderAdapter {
@@ -57,9 +60,9 @@ export interface GeminiAdapterConfig {
   fetchImpl?: typeof fetch;
 }
 
-const DEFAULT_PRIMARY_MODEL = "gemini-3.8-flash";
-const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const DEFAULT_TIMEOUT_MS = 25_000;
+const DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash";
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 function buildAnalysisPrompt(params: {
   projectName: string;
@@ -76,15 +79,19 @@ STRICT RULES:
    - CONFIRMED: Explicitly stated with clear functional/measurable scope (e.g., "Users should be able to register" -> CONFIRMED).
    - UNCLEAR: Present in the request, but vague, subjective, or unmeasured (e.g., "modern", "fast", "secure", "user-friendly", "mobile-friendly", "scalable", "affordable", "ASAP"). NEVER classify vague adjectives or unmeasured quality claims as CONFIRMED!
    - MISSING: An important decision completely absent from the request (e.g., payment gateway, supported currencies, target launch date). Put these in "missingDecisions" (3-8 high-value gaps) and only add a requirement with classification "MISSING" if a critical specification is absent.
-4. Do not claim a contradiction unless two statements in the request genuinely conflict.
-5. Keep clarificationQuestions focused (typically 3-8 high-value questions) and sorted with High priority first.
-6. In deliverables, mark items directly stated in the request as "Explicit" and inferred useful deliverables as "Suggested".
+4. CONFIDENCE LABEL RULE: "confidence" ("High" | "Medium" | "Low") measures how confident the system is that it CORRECTLY EXTRACTED AND CLASSIFIED the requirement — NOT how vague the requirement is.
+   - Example: "The website should be fast" -> classification: "UNCLEAR", confidence: "High" (we are highly confident it was stated and is unmeasured/unclear).
+   - Use "Medium" or "Low" confidence only when the wording itself is genuinely ambiguous to parse or weakly supported.
+5. MISSING DECISIONS RULE: Every UNCLEAR requirement MUST have a corresponding entry in "missingDecisions" asking for its measurable or concrete target (e.g., fast -> max acceptable page-load time; mobile-friendly -> supported devices, OS, browsers & breakpoints; secure payments -> payment gateway, security & compliance expectations; ASAP -> exact target delivery date). If the request involves payments or purchasing, also include missing decisions for payment gateway, supported currencies, and refund policy/process. Keep total missingDecisions focused (3-8 high-value blocking decisions).
+6. Do not claim a contradiction unless two statements in the request genuinely conflict.
+7. Keep clarificationQuestions focused (typically 3-8 high-value questions) and sorted with High priority first.
+8. In deliverables, mark items directly stated in the request as "Explicit" and inferred useful deliverables as "Suggested".
 
 FEW-SHOT CLASSIFICATION EXAMPLES:
-- Request snippet: "Users should be able to register" -> classification: "CONFIRMED", sourceQuote: "Users should be able to register"
-- Request snippet: "The website should be fast" -> classification: "UNCLEAR", sourceQuote: "The website should be fast", explanation: "No measurable latency or page-load threshold is provided." + missingDecision: "What is the maximum acceptable page-load time?"
-- Request snippet: "Payments must be secure" -> classification: "UNCLEAR", sourceQuote: "Payments must be secure", explanation: "No security standard (e.g., PCI-DSS) or payment provider is specified." + missingDecision: "Which payment gateway and security/compliance standard will be used?"
-- Request snippet: "Deliver it ASAP" -> classification: "UNCLEAR", sourceQuote: "Deliver it ASAP", explanation: "ASAP is not a concrete calendar deadline." + missingDecision: "What is the exact target delivery date?"
+- Request snippet: "Users should be able to register" -> classification: "CONFIRMED", confidence: "High", sourceQuote: "Users should be able to register"
+- Request snippet: "The website should be fast" -> classification: "UNCLEAR", confidence: "High", sourceQuote: "The website should be fast", explanation: "No measurable latency or page-load threshold is provided." + missingDecision: "What is the maximum acceptable page-load time or performance threshold?"
+- Request snippet: "Payments must be secure" -> classification: "UNCLEAR", confidence: "High", sourceQuote: "Payments must be secure", explanation: "No security standard (e.g., PCI-DSS) or payment provider is specified." + missingDecision: "Which payment gateway, security requirements, and compliance expectations apply?"
+- Request snippet: "Deliver it ASAP" -> classification: "UNCLEAR", confidence: "High", sourceQuote: "Deliver it ASAP", explanation: "ASAP is not a concrete calendar deadline." + missingDecision: "What is the exact target delivery date?"
 
 JSON SCHEMA:
 {
@@ -318,15 +325,21 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
     rawJson: unknown;
     modelUsed: string;
     fallbackUsed: boolean;
+    primaryDurationMs: number;
+    fallbackDurationMs: number | null;
   }> {
+    const primaryStart = Date.now();
     try {
       const rawJson = await this.callModel(this.primaryModel, prompt);
       return {
         rawJson,
         modelUsed: this.primaryModel,
         fallbackUsed: false,
+        primaryDurationMs: Date.now() - primaryStart,
+        fallbackDurationMs: null,
       };
     } catch (primaryError) {
+      const primaryDurationMs = Date.now() - primaryStart;
       const shouldFallback =
         this.fallbackModel &&
         this.fallbackModel !== this.primaryModel &&
@@ -337,11 +350,14 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         throw primaryError;
       }
 
+      const fallbackStart = Date.now();
       const rawJson = await this.callModel(this.fallbackModel, prompt);
       return {
         rawJson,
         modelUsed: this.fallbackModel,
         fallbackUsed: true,
+        primaryDurationMs,
+        fallbackDurationMs: Date.now() - fallbackStart,
       };
     }
   }
@@ -361,6 +377,7 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
       );
     }
 
+    const totalStart = Date.now();
     const firstPrompt = buildAnalysisPrompt(params);
     const firstAttempt = await this.invokeWithFallback(firstPrompt);
     const firstParsed = LLMAnalysisPayloadSchema.safeParse(firstAttempt.rawJson);
@@ -371,6 +388,9 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         modelUsed: firstAttempt.modelUsed,
         fallbackUsed: firstAttempt.fallbackUsed,
         retriedValidation: false,
+        primaryDurationMs: firstAttempt.primaryDurationMs,
+        fallbackDurationMs: firstAttempt.fallbackDurationMs,
+        totalDurationMs: Date.now() - totalStart,
       };
     }
 
@@ -391,6 +411,15 @@ export class GoogleGeminiAdapter implements AIProviderAdapter {
         modelUsed: secondAttempt.modelUsed,
         fallbackUsed: secondAttempt.fallbackUsed,
         retriedValidation: true,
+        primaryDurationMs:
+          firstAttempt.primaryDurationMs + secondAttempt.primaryDurationMs,
+        fallbackDurationMs:
+          firstAttempt.fallbackDurationMs !== null ||
+          secondAttempt.fallbackDurationMs !== null
+            ? (firstAttempt.fallbackDurationMs ?? 0) +
+              (secondAttempt.fallbackDurationMs ?? 0)
+            : null,
+        totalDurationMs: Date.now() - totalStart,
       };
     }
 
