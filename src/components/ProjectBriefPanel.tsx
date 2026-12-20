@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { SpeechPlaybackControls } from "@/components/SpeechPlaybackControls";
+import { Button } from "@/components/ui/primitives";
 import { generateBriefMarkdown } from "@/lib/brief/generateBriefMarkdown";
 import { AnalysisResult, ProjectBrief } from "@/lib/schemas/analysis";
 import { SpeechStatus } from "@/lib/voice/useSpeechSynthesis";
@@ -113,15 +114,15 @@ export function ProjectBriefPanel({
       .filter((line) => line.length > 0);
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="mx-auto max-w-3xl space-y-5">
+      {/* Sticky document action bar */}
+      <div className="sticky top-2 z-10 flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-raised)]/95 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-base font-semibold text-slate-100">
+          <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
             Editable Project Brief
           </h3>
-          <p className="text-xs text-slate-400">
-            Generated live from your workspace state. Edits anywhere update
-            this 9-section brief immediately.
+          <p className="text-xs text-[var(--text-muted)]">
+            9-section specification document synced live with your edits.
           </p>
         </div>
 
@@ -135,28 +136,31 @@ export function ProjectBriefPanel({
                 onStop={speech.onStop}
               />
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={speech.onReadAloud}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-700"
               >
                 Read brief aloud
-              </button>
+              </Button>
             ))}
-          <button
+          <Button
             type="button"
-            onClick={() => void handleCopyBrief()}
-            className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
-          >
-            Copy Brief
-          </button>
-          <button
-            type="button"
+            variant="secondary"
+            size="sm"
             onClick={handleDownloadMarkdown}
-            className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-700"
           >
             Download as .md
-          </button>
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => void handleCopyBrief()}
+          >
+            Copy Brief
+          </Button>
         </div>
       </div>
 
@@ -170,21 +174,22 @@ export function ProjectBriefPanel({
         <div
           role="status"
           aria-live="polite"
-          className={`rounded-lg border px-4 py-2.5 text-xs font-medium ${
+          className={`animate-spectwin-in rounded-[var(--radius-control)] border px-4 py-2.5 text-xs font-medium ${
             toast.type === "success"
-              ? "border-emerald-700/60 bg-emerald-950/60 text-emerald-200"
-              : "border-red-700/60 bg-red-950/60 text-red-200"
+              ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]"
+              : "border-[var(--missing-border)] bg-[var(--missing-bg)] text-[var(--missing)]"
           }`}
         >
           {toast.message}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-        <div>
+      {/* Document editor card */}
+      <div className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-raised)]">
+        <div className="p-5">
           <label
             htmlFor="brief-overview"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
           >
             1. Project Overview
           </label>
@@ -193,39 +198,39 @@ export function ProjectBriefPanel({
             rows={3}
             value={analysis.brief.overview}
             onChange={(e) => onUpdateBrief({ overview: e.target.value })}
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div>
+        <div className="p-5">
           <label
             htmlFor="brief-objectives"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
           >
             2. Project Objectives (one per line)
           </label>
           <textarea
             id="brief-objectives"
-            rows={3}
+            rows={Math.max(4, analysis.brief.objectives.length + 1)}
             value={linesToText(analysis.brief.objectives)}
             onChange={(e) =>
               onUpdateBrief({ objectives: textToLines(e.target.value) })
             }
             placeholder="Enter each objective on a new line..."
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div>
+        <div className="p-5">
           <label
             htmlFor="brief-constraints"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
           >
             7. Technical Constraints (one per line)
           </label>
           <textarea
             id="brief-constraints"
-            rows={2}
+            rows={Math.max(3, analysis.brief.technicalConstraints.length + 1)}
             value={linesToText(analysis.brief.technicalConstraints)}
             onChange={(e) =>
               onUpdateBrief({
@@ -233,20 +238,23 @@ export function ProjectBriefPanel({
               })
             }
             placeholder="Enter each technical constraint on a new line..."
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
 
-        <div>
+        <div className="p-5">
           <label
             htmlFor="brief-assumptions"
-            className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
+            className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
           >
             9. Assumptions Requiring Approval (one per line)
           </label>
           <textarea
             id="brief-assumptions"
-            rows={2}
+            rows={Math.max(
+              3,
+              analysis.brief.assumptionsRequiringApproval.length + 1
+            )}
             value={linesToText(analysis.brief.assumptionsRequiringApproval)}
             onChange={(e) =>
               onUpdateBrief({
@@ -254,21 +262,22 @@ export function ProjectBriefPanel({
               })
             }
             placeholder="Enter each assumption on a new line..."
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+      {/* Document preview */}
+      <div className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-5">
+        <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             Live 9-Section Markdown Brief
           </span>
-          <span className="font-mono text-[11px] text-slate-500">
+          <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
             {markdown.length.toLocaleString()} chars
           </span>
         </div>
-        <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800/80 bg-slate-900/60 p-4 font-mono text-xs leading-relaxed text-slate-200">
+        <pre className="max-h-[540px] overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-6 text-[var(--text-secondary)]">
           {markdown}
         </pre>
       </div>

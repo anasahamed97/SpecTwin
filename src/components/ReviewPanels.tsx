@@ -38,6 +38,9 @@ const PRIORITY_BADGE_STYLES: Record<PriorityLevel, string> = {
 interface ReviewPanelsProps {
   analysis: AnalysisResult;
   speechCancelSignal?: number;
+  activeHighlightQuote?: string | null;
+  onHighlightQuote?: (quote: string | null) => void;
+  onActiveTabChange?: (tab: ReviewTab) => void;
   onEditRequirement: (
     id: string,
     patch: { description?: string; sourceQuote?: string }
@@ -78,6 +81,9 @@ interface ReviewPanelsProps {
 export function ReviewPanels({
   analysis,
   speechCancelSignal = 0,
+  activeHighlightQuote = null,
+  onHighlightQuote,
+  onActiveTabChange,
   onEditRequirement,
   onChangeRequirementClassification,
   onAddRequirement,
@@ -146,7 +152,9 @@ export function ReviewPanels({
       stopSpeech();
       spokenQuestionsFingerprintRef.current = null;
       spokenBriefRef.current = null;
+      onHighlightQuote?.(null);
       setActiveTab(nextTab);
+      onActiveTabChange?.(nextTab);
     }
   }
 
@@ -248,47 +256,55 @@ export function ReviewPanels({
   }
 
   return (
-    <div className="space-y-4">
-      <div
-        role="tablist"
-        aria-label="Analysis review sections"
-        className="flex flex-wrap gap-2 border-b border-slate-800 pb-3"
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              type="button"
-              aria-selected={isActive}
-              onClick={() => handleTabChange(tab.id)}
-              className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                isActive
-                  ? "border-blue-500/60 bg-blue-600/20 text-blue-200"
-                  : "border-slate-800 bg-slate-900/80 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-              }`}
-            >
-              <span>{tab.label}</span>
-              {tab.count !== undefined && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] ${
-                    isActive
-                      ? "bg-blue-500/25 text-blue-100"
-                      : "bg-slate-800 text-slate-300"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+    <div className="space-y-5">
+      <div className="sticky top-0 z-10 -mx-1 bg-[var(--bg-base)]/95 px-1 pb-2.5 pt-1 backdrop-blur">
+        <div
+          role="tablist"
+          aria-label="Analysis review sections"
+          className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] pb-2.5"
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={isActive}
+                onClick={() => handleTabChange(tab.id)}
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                  isActive
+                    ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--info)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-raised)] text-[var(--text-muted)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                      isActive
+                        ? "bg-blue-500/25 text-blue-100"
+                        : "bg-slate-800 text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-1 top-1 h-[40px] w-8 bg-gradient-to-l from-[var(--bg-base)] to-transparent sm:hidden"
+        />
       </div>
 
       {activeTab === "requirements" && (
         <RequirementsList
           requirements={analysis.requirements}
+          activeHighlightQuote={activeHighlightQuote}
+          onHighlightQuote={onHighlightQuote}
           onEditRequirement={onEditRequirement}
           onChangeClassification={onChangeRequirementClassification}
           onAddRequirement={onAddRequirement}

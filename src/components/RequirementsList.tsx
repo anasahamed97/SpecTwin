@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Badge, Button, EmptyState, SectionHeader } from "@/components/ui/primitives";
 import {
   ConfidenceLevel,
   Requirement,
@@ -13,19 +14,29 @@ type FilterValue = "ALL" | RequirementClassification;
 
 const CLASSIFICATION_STYLES: Record<RequirementClassification, string> = {
   CONFIRMED:
-    "border-emerald-700/60 bg-emerald-950/50 text-emerald-300",
-  UNCLEAR: "border-amber-700/60 bg-amber-950/50 text-amber-300",
-  MISSING: "border-red-700/60 bg-red-950/50 text-red-300",
+    "border-[var(--confirmed-border)] bg-[var(--confirmed-bg)] text-[var(--confirmed)]",
+  UNCLEAR:
+    "border-[var(--unclear-border)] bg-[var(--unclear-bg)] text-[var(--unclear)]",
+  MISSING:
+    "border-[var(--missing-border)] bg-[var(--missing-bg)] text-[var(--missing)]",
+};
+
+const LEFT_BAR_STYLES: Record<RequirementClassification, string> = {
+  CONFIRMED: "border-l-[3px] border-l-[var(--confirmed)]",
+  UNCLEAR: "border-l-[3px] border-l-[var(--unclear)]",
+  MISSING: "border-l-[3px] border-l-[var(--missing)]",
 };
 
 const CONFIDENCE_STYLES: Record<ConfidenceLevel, string> = {
-  High: "text-emerald-300",
-  Medium: "text-amber-300",
-  Low: "text-red-300",
+  High: "text-[var(--confirmed)]",
+  Medium: "text-[var(--unclear)]",
+  Low: "text-[var(--missing)]",
 };
 
 interface RequirementsListProps {
   requirements: Requirement[];
+  activeHighlightQuote?: string | null;
+  onHighlightQuote?: (quote: string | null) => void;
   onEditRequirement: (
     id: string,
     patch: { description?: string; sourceQuote?: string }
@@ -45,6 +56,8 @@ interface RequirementsListProps {
 
 export function RequirementsList({
   requirements,
+  activeHighlightQuote = null,
+  onHighlightQuote,
   onEditRequirement,
   onChangeClassification,
   onAddRequirement,
@@ -108,32 +121,28 @@ export function RequirementsList({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-base font-semibold text-slate-100">
-            Extracted Requirements
-          </h3>
-          <p className="text-xs text-slate-400">
-            Edit descriptions, adjust classifications, or add/remove
-            requirements. Changes update the Project Brief immediately.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowAddForm((prev) => !prev)}
-          className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-blue-500/50 bg-blue-600/20 px-3 py-1.5 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-600/30"
-        >
-          {showAddForm ? "Cancel" : "+ Add Requirement"}
-        </button>
-      </div>
+      <SectionHeader
+        title="Extracted Requirements"
+        description="Hover, focus, or tap a requirement with a verified quote to highlight it in the original request. Edits update the Project Brief live."
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className="border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--info)] hover:bg-blue-500/20"
+          >
+            {showAddForm ? "Cancel" : "+ Add Requirement"}
+          </Button>
+        }
+      />
 
       {showAddForm && (
         <form
           onSubmit={handleAddSubmit}
-          className="space-y-3 rounded-xl border border-blue-800/50 bg-slate-900/90 p-4"
+          className="animate-spectwin-in space-y-3 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--bg-raised)] p-4"
         >
-          <div className="text-xs font-semibold uppercase tracking-wider text-blue-300">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--info)]">
             Add Custom Requirement
           </div>
           <input
@@ -142,14 +151,14 @@ export function RequirementsList({
             onChange={(e) => setNewDesc(e.target.value)}
             placeholder="Requirement description..."
             required
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
           <input
             type="text"
             value={newQuote}
             onChange={(e) => setNewQuote(e.target.value)}
             placeholder="Optional verbatim quote from original request..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-xs text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <select
@@ -158,7 +167,7 @@ export function RequirementsList({
                 setNewCategory(e.target.value as RequirementCategory)
               }
               aria-label="New requirement category"
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+              className="min-h-[38px] rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 text-xs text-[var(--text-secondary)]"
             >
               {RequirementCategorySchema.options.map((cat) => (
                 <option key={cat} value={cat}>
@@ -174,7 +183,7 @@ export function RequirementsList({
                 )
               }
               aria-label="New requirement classification"
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200"
+              className="min-h-[38px] rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 text-xs text-[var(--text-secondary)]"
             >
               <option value="CONFIRMED">CONFIRMED</option>
               <option value="UNCLEAR">UNCLEAR</option>
@@ -182,12 +191,9 @@ export function RequirementsList({
             </select>
           </div>
           <div className="flex justify-end gap-2">
-            <button
-              type="submit"
-              className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
-            >
+            <Button type="submit" variant="primary" size="sm">
               Save Requirement
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -198,10 +204,10 @@ export function RequirementsList({
             key={tab}
             type="button"
             onClick={() => setFilter(tab)}
-            className={`min-h-[34px] rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`min-h-[34px] rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
               filter === tab
-                ? "border-blue-500/60 bg-blue-600/20 text-blue-200"
-                : "border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--info)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-raised)] text-[var(--text-muted)] hover:border-[var(--border-default)] hover:text-[var(--text-primary)]"
             }`}
           >
             {tab === "ALL" ? "All" : tab} ({counts[tab]})
@@ -210,36 +216,69 @@ export function RequirementsList({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-400">
-          No requirements match this classification filter.
-        </div>
+        <EmptyState
+          title="No requirements match this filter"
+          description="Select another classification filter or add a custom requirement."
+        />
       ) : (
         <div className="space-y-3">
           {filtered.map((req) => {
             const isEditing = editingId === req.id;
             const isConfirmingRemove = confirmRemoveId === req.id;
+            const isHighlighted =
+              Boolean(req.sourceQuote) &&
+              req.evidenceVerified &&
+              activeHighlightQuote === req.sourceQuote;
 
             return (
               <article
                 key={req.id}
-                className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 transition-colors hover:border-slate-700"
+                tabIndex={req.evidenceVerified && req.sourceQuote ? 0 : undefined}
+                onMouseEnter={() => {
+                  if (req.evidenceVerified && req.sourceQuote) {
+                    onHighlightQuote?.(req.sourceQuote);
+                  }
+                }}
+                onMouseLeave={() => {
+                  if (req.evidenceVerified && req.sourceQuote) {
+                    onHighlightQuote?.(null);
+                  }
+                }}
+                onFocus={() => {
+                  if (req.evidenceVerified && req.sourceQuote) {
+                    onHighlightQuote?.(req.sourceQuote);
+                  }
+                }}
+                onClick={() => {
+                  if (req.evidenceVerified && req.sourceQuote) {
+                    onHighlightQuote?.(req.sourceQuote);
+                  }
+                }}
+                className={`group rounded-[var(--radius-card)] border bg-[var(--bg-raised)] p-4 transition-colors duration-150 ${
+                  LEFT_BAR_STYLES[req.classification]
+                } ${
+                  isHighlighted
+                    ? "border-[var(--accent-border)] bg-[var(--bg-overlay)]"
+                    : "border-[var(--border-subtle)] hover:border-[var(--border-default)]"
+                }`}
               >
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-blue-300">
+                    <span className="font-mono text-xs font-semibold text-[var(--info)]">
                       {req.id}
                     </span>
 
                     <select
                       aria-label={`Classification for ${req.id}`}
                       value={req.classification}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={(e) =>
                         onChangeClassification(
                           req.id,
                           e.target.value as RequirementClassification
                         )
                       }
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold focus:outline-none ${
+                      className={`min-h-[26px] rounded-full border px-2.5 py-0.5 text-[11px] font-semibold focus:outline-none ${
                         CLASSIFICATION_STYLES[req.classification]
                       }`}
                     >
@@ -254,25 +293,17 @@ export function RequirementsList({
                       </option>
                     </select>
 
-                    <span className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-300">
-                      {req.category}
-                    </span>
+                    <Badge tone="neutral">{req.category}</Badge>
 
                     {req.origin === "user" && (
-                      <span className="rounded-md border border-blue-700/60 bg-blue-950/50 px-2 py-0.5 text-[11px] text-blue-200">
-                        Added by you
-                      </span>
+                      <Badge tone="info">Added by you</Badge>
                     )}
-                    {req.edited && (
-                      <span className="rounded-md border border-purple-700/60 bg-purple-950/50 px-2 py-0.5 text-[11px] text-purple-200">
-                        Edited
-                      </span>
-                    )}
+                    {req.edited && <Badge tone="edited">Edited</Badge>}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
                     <span
-                      className="text-slate-400"
+                      className="text-[var(--text-muted)]"
                       title="Measures how confident the system is that this requirement was accurately extracted and classified (separate from how vague the requirement is)."
                     >
                       Extraction confidence:{" "}
@@ -284,113 +315,130 @@ export function RequirementsList({
                         {req.confidence}
                       </span>
                     </span>
-                    {req.classification === "MISSING" && !req.sourceQuote ? (
-                      <span className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-                        Not stated in the request
-                      </span>
-                    ) : (
-                      <span
-                        className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                          req.evidenceVerified
-                            ? "border-emerald-800/60 bg-emerald-950/40 text-emerald-300"
-                            : "border-amber-800/60 bg-amber-950/40 text-amber-300"
-                        }`}
-                      >
-                        {req.evidenceVerified
-                          ? "Verified evidence"
-                          : "Unverified evidence"}
-                      </span>
-                    )}
                   </div>
                 </div>
 
                 {isEditing ? (
-                  <div className="space-y-2.5">
+                  <div
+                    className="space-y-2.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <input
                       type="text"
                       value={editDesc}
                       onChange={(e) => setEditDesc(e.target.value)}
-                      className="w-full rounded-lg border border-blue-500/60 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none"
+                      className="w-full rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--bg-inset)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
                     />
                     <input
                       type="text"
                       value={editQuote}
                       onChange={(e) => setEditQuote(e.target.value)}
                       placeholder="Source quote (optional)"
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-300 focus:outline-none"
+                      className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-xs text-[var(--text-secondary)] focus:outline-none"
                     />
                     <div className="flex gap-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="primary"
+                        size="sm"
                         onClick={() => saveEdit(req.id)}
-                        className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
                       >
                         Save
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         onClick={() => setEditingId(null)}
-                        className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm font-medium text-slate-100">
+                    <p className="text-sm font-medium leading-snug text-[var(--text-primary)]">
                       {req.description}
                     </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
                       {req.explanation}
                     </p>
-                    {req.sourceQuote && (
-                      <blockquote className="mt-3 rounded-lg border-l-2 border-blue-500/60 bg-slate-950/70 px-3 py-2 font-mono text-xs text-slate-300">
-                        &ldquo;{req.sourceQuote}&rdquo;
+                    {req.sourceQuote ? (
+                      <blockquote className="mt-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] border-l-2 border-l-[var(--accent)] bg-[var(--bg-inset)] px-3 py-2">
+                        <p className="font-mono text-xs leading-relaxed text-[var(--text-secondary)]">
+                          &ldquo;{req.sourceQuote}&rdquo;
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <Badge
+                            tone={req.evidenceVerified ? "confirmed" : "unclear"}
+                          >
+                            {req.evidenceVerified
+                              ? "Verified evidence"
+                              : "Unverified evidence"}
+                          </Badge>
+                        </div>
                       </blockquote>
+                    ) : (
+                      <div className="mt-2.5">
+                        {req.classification === "MISSING" ? (
+                          <Badge tone="neutral">
+                            Not stated in the request
+                          </Badge>
+                        ) : (
+                          <Badge tone="unclear">Unverified evidence</Badge>
+                        )}
+                      </div>
                     )}
                   </>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-800/80 pt-2.5">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-2.5 opacity-100 transition-opacity duration-150 sm:opacity-75 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                >
                   {!isEditing && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => startEdit(req)}
-                      className="rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
                     >
                       Edit
-                    </button>
+                    </Button>
                   )}
 
                   {isConfirmingRemove ? (
                     <div className="flex items-center gap-1.5">
-                      <button
+                      <Button
                         type="button"
+                        variant="destructive"
+                        size="sm"
                         onClick={() => {
                           onRemoveRequirement(req.id);
                           setConfirmRemoveId(null);
                         }}
-                        className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-500"
                       >
                         Confirm Remove
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => setConfirmRemoveId(null)}
-                        className="rounded-md border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </div>
                   ) : (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setConfirmRemoveId(req.id)}
-                      className="rounded-md border border-red-900/60 bg-red-950/30 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/60"
+                      className="text-red-300/80 hover:bg-red-950/40 hover:text-red-200"
                     >
                       Remove
-                    </button>
+                    </Button>
                   )}
                 </div>
               </article>
