@@ -4,13 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { AnalysisLoadingSteps } from "@/components/AnalysisLoadingSteps";
 import { EvidenceTextHighlighter } from "@/components/EvidenceTextHighlighter";
 import { ReviewPanels } from "@/components/ReviewPanels";
-import { Button, StatTile } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import {
   DEMO_ORIGINAL_REQUEST,
   DEMO_PROJECT_NAME,
   getDemoAnalysisResult,
 } from "@/lib/demo/demoAnalysis";
-import { SAMPLE_REQUESTS, SampleRequestOption } from "@/lib/demo/sampleRequests";
+import {
+  SAMPLE_REQUESTS,
+  SampleRequestOption,
+} from "@/lib/demo/sampleRequests";
 import { verifySourceQuote } from "@/lib/pipeline/processAnalysis";
 import {
   AnalysisResult,
@@ -83,7 +86,7 @@ export function RequestInputPanel() {
   const [activeHighlightQuote, setActiveHighlightQuote] = useState<
     string | null
   >(null);
-  const [currentReviewTab, setCurrentReviewTab] = useState<string>("requirements");
+  const [currentReviewTab, setCurrentReviewTab] = useState<string>("overview");
   const hydratedRef = useRef(false);
   const originalRequestRef = useRef(originalRequest);
 
@@ -194,6 +197,7 @@ export function RequestInputPanel() {
     setIsDemoMode(false);
     setRestoredNotice(false);
     setConfirmNewAnalysis(false);
+    setCurrentReviewTab("overview");
   }
 
   async function runAnalysis() {
@@ -208,6 +212,7 @@ export function RequestInputPanel() {
     setAnalysisMeta(null);
     setIsDemoMode(false);
     setRestoredNotice(false);
+    setCurrentReviewTab("overview");
 
     try {
       const response = await fetch("/api/analyse", {
@@ -255,7 +260,6 @@ export function RequestInputPanel() {
     void runAnalysis();
   }
 
-  // Keep project.name synced in analysis when user edits Project Name
   function handleProjectNameChange(nextName: string) {
     setProjectName(nextName);
     setAnalysis((prev) =>
@@ -542,21 +546,6 @@ export function RequestInputPanel() {
     });
   }
 
-  const confirmedCount =
-    analysis?.requirements.filter((r) => r.classification === "CONFIRMED")
-      .length ?? 0;
-  const unclearCount =
-    analysis?.requirements.filter((r) => r.classification === "UNCLEAR")
-      .length ?? 0;
-  const nonMissingCount =
-    analysis?.requirements.filter((r) => r.classification !== "MISSING")
-      .length ?? 0;
-  const verifiedNonMissingCount =
-    analysis?.requirements.filter(
-      (r) => r.classification !== "MISSING" && r.evidenceVerified
-    ).length ?? 0;
-
-  // Live 4-step workflow indicator derived strictly from app state
   const workflowStepIndex = isLoading
     ? 1
     : analysis
@@ -568,21 +557,19 @@ export function RequestInputPanel() {
 
   const charRatio = rawLength / MAX_REQUEST_LENGTH;
   const charCounterClass = isTooLong
-    ? "text-[var(--missing)] font-semibold"
+    ? "text-[var(--missing-text)] font-semibold"
     : charRatio >= 0.9
-    ? "text-[var(--unclear)] font-medium"
-    : rawLength >= MIN_REQUEST_LENGTH
-    ? "text-[var(--text-muted)]"
-    : "text-slate-500";
+    ? "text-[var(--unclear-text)] font-semibold"
+    : "text-[var(--text-muted)]";
 
   return (
     <>
-      <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-raised)]/85 backdrop-blur">
+      <header className="border-b border-[var(--border-default)] bg-[var(--bg-surface)]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <div
               aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--accent-subtle)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ink)] shadow-sm"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -595,32 +582,32 @@ export function RequestInputPanel() {
                   y="5"
                   width="7"
                   height="14"
-                  rx="1.5"
-                  stroke="#60a5fa"
-                  strokeWidth="1.8"
+                  rx="2"
+                  stroke="#5B5BF0"
+                  strokeWidth="2"
                 />
                 <rect
                   x="13.5"
                   y="5"
                   width="7"
                   height="14"
-                  rx="1.5"
-                  stroke="#f1f5f9"
-                  strokeWidth="1.8"
+                  rx="2"
+                  stroke="#2AA7F5"
+                  strokeWidth="2"
                 />
                 <path
                   d="M7 12h10"
-                  stroke="#34d399"
-                  strokeWidth="1.8"
+                  stroke="#12A150"
+                  strokeWidth="2"
                   strokeLinecap="round"
                 />
               </svg>
             </div>
             <div>
-              <h1 className="text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+              <h1 className="text-[15px] font-bold tracking-tight text-[var(--ink)]">
                 SpecTwin
               </h1>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">
                 AI proposes. Evidence verifies. Humans approve.
               </p>
             </div>
@@ -637,12 +624,12 @@ export function RequestInputPanel() {
                 <div key={label} className="flex items-center gap-1.5">
                   <span
                     aria-current={isCurrent ? "step" : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors duration-150 ${
                       isCurrent
-                        ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--info)]"
+                        ? "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-hover)]"
                         : isComplete
-                        ? "border-[var(--confirmed-border)] bg-[var(--confirmed-bg)] text-[var(--confirmed)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[var(--text-muted)]"
+                        ? "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)] text-[var(--confirmed-text)]"
+                        : "border-[var(--border-default)] bg-[var(--bg-page)] text-[var(--text-muted)]"
                     }`}
                   >
                     <span className="font-mono text-[10px]">
@@ -663,489 +650,482 @@ export function RequestInputPanel() {
             })}
           </nav>
 
-          <span className="rounded-full border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-1 font-mono text-[11px] text-[var(--text-secondary)]">
+          <span className="rounded-full border border-[var(--border-default)] bg-[var(--bg-soft)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
             CodeUnited India 2026 · Round 2
           </span>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="space-y-5">
-          {restoredNotice && (
-            <div
-              role="status"
-              className="animate-spectwin-in flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-4 py-2.5 text-xs text-[var(--info)]"
-            >
-              <span>Restored your previous session from this browser.</span>
-              <button
-                type="button"
-                onClick={() => setRestoredNotice(false)}
-                className="font-medium underline-offset-2 hover:underline"
+      <main className={!analysis ? "hero-glow flex-1" : "flex-1"}>
+        <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
+          <div className="space-y-6">
+            {restoredNotice && (
+              <div
+                role="status"
+                className="animate-spectwin-in flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-4 py-2.5 text-xs font-medium text-[var(--accent-hover)]"
               >
-                Dismiss
-              </button>
-            </div>
-          )}
+                <span>Restored your previous session from this browser.</span>
+                <button
+                  type="button"
+                  onClick={() => setRestoredNotice(false)}
+                  className="underline underline-offset-2 hover:opacity-80"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
-          {isDemoMode && (
-            <div
-              role="note"
-              className="animate-spectwin-in flex flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--unclear-border)] bg-[var(--unclear-bg)] px-4 py-3 text-sm text-[var(--unclear)] sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex items-center gap-2 font-medium">
-                <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-xs">
-                  DEMO
+            {isDemoMode && (
+              <div
+                role="note"
+                className="animate-spectwin-in flex flex-col gap-2 rounded-2xl border border-[var(--unclear-border)] bg-[var(--unclear-tint)] px-4 py-3 text-sm text-[var(--unclear-text)] sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  <span className="rounded-full bg-amber-200/70 px-2.5 py-0.5 font-mono text-[11px]">
+                    DEMO
+                  </span>
+                  <span>Demo data. Not generated by live AI.</span>
+                </div>
+                <span className="text-xs">
+                  Click &ldquo;Analyse Request&rdquo; to run this through the
+                  live AI pipeline.
                 </span>
-                <span>Demo data. Not generated by live AI.</span>
               </div>
-              <span className="text-xs opacity-90">
-                Click &ldquo;Analyse Request&rdquo; to run this request through
-                the live AI pipeline.
-              </span>
-            </div>
-          )}
+            )}
 
-          {!analysis && (
-            <div className="mx-auto max-w-4xl space-y-2 pb-1">
-              <h2 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-2xl">
-                Turn vague client requests into verified, editable specs.
-              </h2>
-              <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-muted)]">
-                Paste a project request or load a sample below to extract
-                evidence-backed requirements, ambiguities, missing decisions,
-                and a ready-to-copy brief.
-              </p>
-            </div>
-          )}
+            {/* Hero heading + trust strip when starting */}
+            {!analysis && (
+              <div className="mx-auto max-w-3xl space-y-4 text-center">
+                <h2 className="text-[30px] font-bold leading-[1.12] tracking-[-0.03em] text-[var(--ink)] sm:text-[44px]">
+                  Turn vague client requests into clear, testable briefs
+                </h2>
+                <p className="mx-auto max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+                  Paste or dictate an unstructured project request. SpecTwin
+                  extracts verified requirements, flags gaps and conflicts, and
+                  builds an editable brief you can copy in one click.
+                </p>
 
-          <div
-            className={
-              analysis
-                ? "grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
-                : "mx-auto max-w-4xl space-y-6"
-            }
-          >
-            <div
-              className={
-                analysis ? "lg:col-span-5 lg:sticky lg:top-6 space-y-4" : ""
-              }
-            >
-              <form
-                onSubmit={handleSubmit}
-                className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-raised)] p-5 sm:p-6"
-              >
-                <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                      Project Request Input
-                    </h2>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      Paste a project request or load the sample
-                    </p>
-                  </div>
-                  {(analysis || originalRequest.trim().length > 0) &&
-                    (confirmNewAnalysis ? (
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={handleConfirmNewAnalysis}
-                        >
-                          Confirm Reset
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setConfirmNewAnalysis(false)}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setConfirmNewAnalysis(true)}
-                        disabled={isLoading}
-                      >
-                        New analysis
-                      </Button>
-                    ))}
-                </div>
-
-                {/* Try a sample — 4 realistic domain chips */}
-                <div className="mb-4 space-y-2">
-                  <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Try a sample
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {SAMPLE_REQUESTS.map((sample) => (
-                      <button
-                        key={sample.id}
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => handleSelectSample(sample)}
-                        className="group rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-left transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--bg-overlay)] disabled:opacity-50"
-                      >
-                        <div className="text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--info)]">
-                          {sample.label}
-                        </div>
-                        <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
-                          {sample.summary}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="project-name"
-                      className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
-                    >
-                      Project Name
-                    </label>
-                    <input
-                      id="project-name"
-                      name="projectName"
-                      type="text"
-                      value={projectName}
-                      onChange={(e) => handleProjectNameChange(e.target.value)}
-                      maxLength={MAX_PROJECT_NAME_LENGTH}
-                      placeholder="e.g., E-Commerce Storefront"
-                      className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <label
-                        htmlFor="original-request"
-                        className="block text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
-                      >
-                        Original Client Request
-                      </label>
-                      <span
-                        className={`font-mono text-xs tabular-nums ${charCounterClass}`}
-                      >
-                        {rawLength.toLocaleString()} /{" "}
-                        {MAX_REQUEST_LENGTH.toLocaleString()}
-                      </span>
-                    </div>
-                    <textarea
-                      id="original-request"
-                      name="originalRequest"
-                      rows={analysis ? 7 : 7}
-                      value={originalRequest}
-                      onChange={(e) => {
-                        setOriginalRequest(e.target.value);
-                        if (!touched) setTouched(true);
-                      }}
-                      onBlur={() => setTouched(true)}
-                      placeholder="Paste the raw client email, brief, or project request here (20–5,000 characters)..."
-                      className="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none"
-                    />
-
-                    {/* Evidence Highlighting preview when analysis is present */}
-                    {analysis && (
-                      <div className="mt-3 space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                          <span>Evidence Highlight View</span>
-                          {activeHighlightQuote ? (
-                            <span className="font-mono text-[var(--info)]">
-                              Matching span highlighted
-                            </span>
-                          ) : (
-                            <span>Hover or tap a requirement</span>
-                          )}
-                        </div>
-                        <EvidenceTextHighlighter
-                          text={analysis.project.originalRequest}
-                          highlightQuote={activeHighlightQuote}
-                        />
-                      </div>
-                    )}
-
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={voice.toggleListening}
-                    disabled={!voice.isSupported || isLoading}
-                    title={
-                      voice.isSupported
-                        ? voice.status === "listening"
-                          ? "Stop voice dictation"
-                          : "Dictate client request"
-                        : "Voice input works in Chrome and Edge."
-                    }
-                    aria-pressed={voice.status === "listening"}
-                    aria-label={
-                      voice.status === "listening"
-                        ? "Stop dictation"
-                        : "Dictate request"
-                    }
-                    className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                      voice.status === "listening"
-                        ? "border-red-500/70 bg-red-950/60 text-red-200 hover:bg-red-900/60"
-                        : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-600 hover:bg-slate-800"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 rounded-full ${
-                        voice.status === "listening"
-                          ? "animate-pulse bg-red-400"
-                          : voice.isSupported
-                          ? "bg-blue-400"
-                          : "bg-slate-500"
-                      }`}
-                    />
-                    {voice.status === "listening"
-                      ? "Stop dictation"
-                      : "Dictate request"}
-                  </button>
-
-                  {voice.isSupported && (
-                    <select
-                      aria-label="Dictation language"
-                      value={voice.language}
-                      onChange={(e) =>
-                        voice.setLanguage(e.target.value as VoiceLanguageCode)
-                      }
-                      disabled={voice.status === "listening" || isLoading}
-                      className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 disabled:opacity-50"
-                    >
-                      {VOICE_LANGUAGE_OPTIONS.map((opt) => (
-                        <option key={opt.code} value={opt.code}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  {voice.isSupported && voice.language === "hi-IN" && (
-                    <span className="text-[11px] text-amber-300/90">
-                      Hindi dictation may produce quotes that cannot be verified
-                      against the original text.
-                    </span>
-                  )}
-                </div>
-
-                {voice.interimPreview && (
-                  <div
-                    data-testid="voice-interim-preview"
-                    className="mt-2 rounded-lg border border-blue-800/50 bg-blue-950/30 px-3 py-2 text-xs italic text-blue-200"
-                  >
-                    {voice.interimPreview}
-                  </div>
-                )}
-
-                <div aria-live="polite" className="mt-1.5 min-h-4 text-xs">
-                  {voice.statusMessage && (
-                    <p
-                      className={
-                        voice.hasError
-                          ? "text-[var(--missing)]"
-                          : voice.status === "listening"
-                          ? "text-[var(--info)]"
-                          : "text-[var(--text-muted)]"
-                      }
-                    >
-                      {voice.statusMessage}
-                    </p>
-                  )}
-                </div>
-
-                {voice.isSupported && (
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                    Chrome and Edge speech recognition may send audio to the
-                    browser vendor&apos;s service. SpecTwin does not store or
-                    receive audio.
-                  </p>
-                )}
-
-                <div className="mt-1.5 flex min-h-5 items-center justify-between text-xs">
-                  {validationMessage ? (
-                    <p className="text-amber-400" role="alert">
-                      {validationMessage}
-                    </p>
-                  ) : (
-                    <p className="text-slate-500">
-                      Minimum {MIN_REQUEST_LENGTH} characters. Original wording
-                      is preserved for evidence verification.
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
-              <button
-                type="button"
-                onClick={handleViewDemo}
-                disabled={isLoading}
-                className="text-xs font-medium text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline disabled:opacity-50"
-              >
-                View Demo Analysis — Not Live AI
-              </button>
-
-              <button
-                type="submit"
-                disabled={!isInputValid || isLoading}
-                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-              >
-                {isLoading ? "Analysing..." : "Analyse Request"}
-              </button>
-            </div>
-
-            <p className="mt-4 border-t border-slate-800/70 pt-3 text-[11px] leading-relaxed text-slate-500">
-              The original request is sent to the AI provider for analysis. Your
-              workspace and edits are stored locally in this browser.
-            </p>
-          </form>
-        </div>
-
-        <div className={analysis ? "space-y-6 lg:col-span-7" : "space-y-6"}>
-          {isLoading && <AnalysisLoadingSteps />}
-
-          {apiError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-900/60 bg-red-950/30 p-5"
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-red-500/20 px-2 py-0.5 font-mono text-xs font-medium text-red-300">
-                      {apiError.code}
-                    </span>
-                    <h3 className="text-sm font-semibold text-red-200">
-                      Analysis could not be completed
-                    </h3>
-                  </div>
-                  <p className="text-sm text-red-300/90">{apiError.message}</p>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {apiError.retryable && (
-                    <button
-                      type="button"
-                      onClick={() => void runAnalysis()}
-                      disabled={isLoading || !isInputValid}
-                      className="min-h-[36px] rounded-lg border border-red-700/70 bg-red-900/40 px-3.5 py-1.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-900/70"
-                    >
-                      Retry
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleViewDemo}
-                    className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
-                  >
-                    View Demo Analysis
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {analysis && (
-            <div className="animate-spectwin-in space-y-5">
-              <section
-                aria-label="Analysis summary"
-                className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-raised)] p-4 sm:p-5"
-              >
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-                  <div>
-                    <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                      {analysis.project.name}
-                    </h3>
-                    {analysisMeta ? (
-                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                        Live AI ·{" "}
-                        <span className="font-mono text-[var(--text-secondary)]">
-                          {analysisMeta.modelUsed}
-                        </span>
-                        {analysisMeta.fallbackUsed ? " (fallback)" : ""}
-                        {analysisMeta.totalDurationMs !== undefined
-                          ? ` · ${(analysisMeta.totalDurationMs / 1000).toFixed(
-                              1
-                            )}s`
-                          : ""}
-                      </p>
-                    ) : (
-                      <p className="mt-0.5 text-[11px] text-[var(--unclear)]">
-                        Pre-computed demo output (not live AI)
-                      </p>
-                    )}
-                  </div>
-                  <span
-                    data-testid="summary-evidence-verified"
-                    className="rounded-full border border-[var(--confirmed-border)] bg-[var(--confirmed-bg)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--confirmed)] tabular-nums"
-                  >
-                    Evidence verified {verifiedNonMissingCount}/{nonMissingCount}
+                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-1 text-xs font-medium text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--confirmed)]" />
+                    Every requirement is backed by a quote
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                    Spots gaps and conflicts
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--sky)]" />
+                    Ready-to-send client questions
                   </span>
                 </div>
+              </div>
+            )}
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                  <StatTile
-                    label="Confirmed"
-                    value={confirmedCount}
-                    tone="confirmed"
-                  />
-                  <StatTile
-                    label="Unclear"
-                    value={unclearCount}
-                    tone="unclear"
-                  />
-                  <StatTile
-                    label="Missing decisions"
-                    value={analysis.missingDecisions.length}
-                    tone="missing"
-                  />
-                  <StatTile
-                    label="Contradictions"
-                    value={analysis.contradictions.length}
-                    tone={analysis.contradictions.length > 0 ? "unclear" : "neutral"}
-                  />
-                  <StatTile
-                    label="Questions"
-                    value={analysis.clarificationQuestions.length}
-                    tone="info"
-                  />
-                </div>
-              </section>
-
-              <ReviewPanels
-                analysis={analysis}
-                speechCancelSignal={speechCancelSignal}
-                activeHighlightQuote={activeHighlightQuote}
-                onHighlightQuote={setActiveHighlightQuote}
-                onActiveTabChange={setCurrentReviewTab}
-                onEditRequirement={handleEditRequirement}
-                onChangeRequirementClassification={
-                  handleChangeRequirementClassification
+            <div
+              className={
+                analysis
+                  ? "grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"
+                  : "mx-auto max-w-3xl space-y-6"
+              }
+            >
+              {/* Input / Original Request Column */}
+              <div
+                className={
+                  analysis ? "lg:col-span-4 lg:sticky lg:top-6 space-y-4" : ""
                 }
-                onAddRequirement={handleAddRequirement}
-                onRemoveRequirement={handleRemoveRequirement}
-                onToggleDecisionResolved={handleToggleDecisionResolved}
-                onEditQuestion={handleEditQuestion}
-                onChangeQuestionPriority={handleChangeQuestionPriority}
-                onAddQuestion={handleAddQuestion}
-                onRemoveQuestion={handleRemoveQuestion}
-                onToggleDeliverableCompleted={handleToggleDeliverableCompleted}
-                onEditDeliverable={handleEditDeliverable}
-                onAddDeliverable={handleAddDeliverable}
-                onRemoveDeliverable={handleRemoveDeliverable}
-                onUpdateBrief={handleUpdateBrief}
-              />
+              >
+                <form
+                  onSubmit={handleSubmit}
+                  className="rounded-[var(--radius-card-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6"
+                  style={{ boxShadow: "var(--shadow-card)" }}
+                >
+                  <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-[15px] font-semibold text-[var(--ink)]">
+                        Project Request Input
+                      </h2>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        Paste a project request or load the sample
+                      </p>
+                    </div>
+                    {(analysis || originalRequest.trim().length > 0) &&
+                      (confirmNewAnalysis ? (
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={handleConfirmNewAnalysis}
+                          >
+                            Confirm Reset
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setConfirmNewAnalysis(false)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setConfirmNewAnalysis(true)}
+                          disabled={isLoading}
+                        >
+                          New analysis
+                        </Button>
+                      ))}
+                  </div>
+
+                  {/* Try a sample — 4 friendly cards */}
+                  <div className="mb-4 space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Try a sample
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {SAMPLE_REQUESTS.map((sample) => (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => handleSelectSample(sample)}
+                          className="group rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-left transition-all duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-tint)]/60 disabled:opacity-50"
+                        >
+                          <div className="text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--accent-hover)]">
+                            {sample.label}
+                          </div>
+                          <div className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+                            {sample.summary}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="project-name"
+                        className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                      >
+                        Project Name
+                      </label>
+                      <input
+                        id="project-name"
+                        name="projectName"
+                        type="text"
+                        value={projectName}
+                        onChange={(e) =>
+                          handleProjectNameChange(e.target.value)
+                        }
+                        maxLength={MAX_PROJECT_NAME_LENGTH}
+                        placeholder="e.g., E-Commerce Storefront"
+                        className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <label
+                          htmlFor="original-request"
+                          className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                        >
+                          Original Client Request
+                        </label>
+                        <span
+                          className={`font-mono text-xs tabular-nums ${charCounterClass}`}
+                        >
+                          {rawLength.toLocaleString()} /{" "}
+                          {MAX_REQUEST_LENGTH.toLocaleString()}
+                        </span>
+                      </div>
+                      <textarea
+                        id="original-request"
+                        name="originalRequest"
+                        rows={analysis ? 6 : 6}
+                        value={originalRequest}
+                        onChange={(e) => {
+                          setOriginalRequest(e.target.value);
+                          if (!touched) setTouched(true);
+                        }}
+                        onBlur={() => setTouched(true)}
+                        placeholder="Paste the raw client email, brief, or project request here (20–5,000 characters)..."
+                        className="w-full resize-y rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] px-3.5 py-3 text-sm leading-relaxed text-[var(--ink)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
+                      />
+
+                      {/* Evidence Highlight View — always visible on desktop, collapsible on mobile */}
+                      {analysis && (
+                        <div className="mt-3 space-y-1.5">
+                          <div className="hidden items-center justify-between text-[11px] text-[var(--text-muted)] lg:flex">
+                            <span className="font-semibold text-[var(--text-secondary)]">
+                              Evidence Highlight View
+                            </span>
+                            {activeHighlightQuote ? (
+                              <span className="font-mono text-[var(--accent-hover)]">
+                                Highlighting quote
+                              </span>
+                            ) : (
+                              <span>Hover a requirement</span>
+                            )}
+                          </div>
+                          <div className="hidden lg:block">
+                            <EvidenceTextHighlighter
+                              text={analysis.project.originalRequest}
+                              highlightQuote={activeHighlightQuote}
+                            />
+                          </div>
+                          <details className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-page)] p-2.5 lg:hidden">
+                            <summary className="cursor-pointer select-none text-xs font-semibold text-[var(--ink)]">
+                              Original request &amp; evidence highlight
+                            </summary>
+                            <div className="mt-2">
+                              <EvidenceTextHighlighter
+                                text={analysis.project.originalRequest}
+                                highlightQuote={activeHighlightQuote}
+                              />
+                            </div>
+                          </details>
+                        </div>
+                      )}
+
+                      {/* Voice controls */}
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={voice.toggleListening}
+                          disabled={!voice.isSupported || isLoading}
+                          title={
+                            voice.isSupported
+                              ? voice.status === "listening"
+                                ? "Stop voice dictation"
+                                : "Dictate client request"
+                              : "Voice input works in Chrome and Edge."
+                          }
+                          aria-pressed={voice.status === "listening"}
+                          aria-label={
+                            voice.status === "listening"
+                              ? "Stop dictation"
+                              : "Dictate request"
+                          }
+                          className={`inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+                            voice.status === "listening"
+                              ? "border-[var(--missing-border)] bg-[var(--missing-tint)] text-[var(--missing-text)]"
+                              : "border-[var(--border-default)] bg-[var(--bg-soft)] text-[var(--ink)] hover:border-[var(--accent-border)]"
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`h-2 w-2 rounded-full ${
+                              voice.status === "listening"
+                                ? "animate-pulse bg-[var(--missing)]"
+                                : voice.isSupported
+                                ? "bg-[var(--accent)]"
+                                : "bg-[var(--text-muted)]"
+                            }`}
+                          />
+                          {voice.status === "listening"
+                            ? "Stop dictation"
+                            : "Dictate request"}
+                        </button>
+
+                        {voice.isSupported && (
+                          <select
+                            aria-label="Dictation language"
+                            value={voice.language}
+                            onChange={(e) =>
+                              voice.setLanguage(
+                                e.target.value as VoiceLanguageCode
+                              )
+                            }
+                            disabled={voice.status === "listening" || isLoading}
+                            className="min-h-[40px] sm:min-h-[36px] rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] disabled:opacity-50"
+                          >
+                            {VOICE_LANGUAGE_OPTIONS.map((opt) => (
+                              <option key={opt.code} value={opt.code}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {voice.isSupported && voice.language === "hi-IN" && (
+                          <span className="text-[11px] font-medium text-[var(--unclear-text)]">
+                            Hindi dictation may produce quotes that cannot be
+                            verified against the original text.
+                          </span>
+                        )}
+                      </div>
+
+                      {voice.interimPreview && (
+                        <div
+                          data-testid="voice-interim-preview"
+                          className="mt-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-xs italic text-[var(--ink)]"
+                        >
+                          {voice.interimPreview}
+                        </div>
+                      )}
+
+                      <div
+                        aria-live="polite"
+                        className="mt-1.5 min-h-4 text-xs"
+                      >
+                        {voice.statusMessage && (
+                          <p
+                            className={
+                              voice.hasError
+                                ? "font-medium text-[var(--missing-text)]"
+                                : voice.status === "listening"
+                                ? "font-medium text-[var(--accent-hover)]"
+                                : "text-[var(--text-muted)]"
+                            }
+                          >
+                            {voice.statusMessage}
+                          </p>
+                        )}
+                      </div>
+
+                      {voice.isSupported && (
+                        <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                          Chrome and Edge speech recognition may send audio to
+                          the browser vendor&apos;s service. SpecTwin does not
+                          store or receive audio.
+                        </p>
+                      )}
+
+                      <div className="mt-1.5 flex min-h-5 items-center justify-between text-xs">
+                        {validationMessage ? (
+                          <p
+                            className="font-medium text-[var(--unclear-text)]"
+                            role="alert"
+                          >
+                            {validationMessage}
+                          </p>
+                        ) : (
+                          <p className="text-[var(--text-muted)]">
+                            Minimum {MIN_REQUEST_LENGTH} characters. Original
+                            wording is preserved for evidence verification.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+                    <button
+                      type="button"
+                      onClick={handleViewDemo}
+                      disabled={isLoading}
+                      className="text-xs font-medium text-[var(--text-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline disabled:opacity-50"
+                    >
+                      View Demo Analysis — Not Live AI
+                    </button>
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      disabled={!isInputValid || isLoading}
+                      className="rounded-full"
+                    >
+                      {isLoading ? "Analysing..." : "Analyse Request"}
+                    </Button>
+                  </div>
+
+                  <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                    The original request is sent to the AI provider for
+                    analysis. Your workspace and edits are stored locally in
+                    this browser.
+                  </p>
+                </form>
+              </div>
+
+              {/* Results Column */}
+              <div
+                className={analysis ? "space-y-6 lg:col-span-8" : "space-y-6"}
+              >
+                {isLoading && <AnalysisLoadingSteps />}
+
+                {apiError && (
+                  <div
+                    role="alert"
+                    className="rounded-[var(--radius-card-lg)] border border-[var(--missing-border)] bg-[var(--missing-tint)] p-5"
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-white/80 px-2.5 py-0.5 font-mono text-xs font-semibold text-[var(--missing-text)]">
+                            {apiError.code}
+                          </span>
+                          <h3 className="text-sm font-semibold text-[var(--missing-text)]">
+                            Analysis could not be completed
+                          </h3>
+                        </div>
+                        <p className="text-sm text-[var(--missing-text)]">
+                          {apiError.message}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {apiError.retryable && (
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => void runAnalysis()}
+                            disabled={isLoading || !isInputValid}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleViewDemo}
+                        >
+                          View Demo Analysis
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {analysis && (
+                  <ReviewPanels
+                    analysis={analysis}
+                    meta={analysisMeta}
+                    isDemoMode={isDemoMode}
+                    speechCancelSignal={speechCancelSignal}
+                    activeHighlightQuote={activeHighlightQuote}
+                    onHighlightQuote={setActiveHighlightQuote}
+                    onActiveTabChange={setCurrentReviewTab}
+                    onEditRequirement={handleEditRequirement}
+                    onChangeRequirementClassification={
+                      handleChangeRequirementClassification
+                    }
+                    onAddRequirement={handleAddRequirement}
+                    onRemoveRequirement={handleRemoveRequirement}
+                    onToggleDecisionResolved={handleToggleDecisionResolved}
+                    onEditQuestion={handleEditQuestion}
+                    onChangeQuestionPriority={handleChangeQuestionPriority}
+                    onAddQuestion={handleAddQuestion}
+                    onRemoveQuestion={handleRemoveQuestion}
+                    onToggleDeliverableCompleted={
+                      handleToggleDeliverableCompleted
+                    }
+                    onEditDeliverable={handleEditDeliverable}
+                    onAddDeliverable={handleAddDeliverable}
+                    onRemoveDeliverable={handleRemoveDeliverable}
+                    onUpdateBrief={handleUpdateBrief}
+                  />
+                )}
+              </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
         </div>
       </main>
     </>

@@ -35,7 +35,7 @@ export function EvidenceTextHighlighter({
     return (
       <div
         data-testid="evidence-source-preview"
-        className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
+        className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--border-default)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text-secondary)]"
       >
         {text}
       </div>
@@ -49,7 +49,7 @@ export function EvidenceTextHighlighter({
   return (
     <div
       data-testid="evidence-source-preview"
-      className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] border border-[var(--accent-border)] bg-[var(--bg-inset)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text-secondary)] transition-colors duration-150"
+      className="max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-[var(--accent-border)] bg-[var(--bg-surface)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text-secondary)] transition-colors duration-150"
     >
       {before}
       <mark

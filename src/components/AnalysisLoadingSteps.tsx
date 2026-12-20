@@ -29,17 +29,20 @@ export function AnalysisLoadingSteps() {
       aria-live="polite"
       className="animate-spectwin-in space-y-5"
     >
-      <div className="rounded-[var(--radius-card)] border border-[var(--border-default)] bg-[var(--bg-raised)] p-5 sm:p-6">
+      <div
+        className="rounded-[var(--radius-card-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6"
+        style={{ boxShadow: "var(--shadow-card)" }}
+      >
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            <h3 className="text-sm font-semibold text-[var(--ink)]">
               Analysing Project Request
             </h3>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               Running structured extraction and evidence verification…
             </p>
           </div>
-          <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-subtle)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--info)]">
+          <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1 font-mono text-xs font-semibold text-[var(--accent-hover)]">
             Step {activeStep + 1} / {LOADING_STEPS.length}
           </span>
         </div>
@@ -52,21 +55,21 @@ export function AnalysisLoadingSteps() {
             return (
               <li
                 key={label}
-                className={`flex items-center gap-3 rounded-[var(--radius-control)] border px-3.5 py-2.5 text-sm transition-colors duration-150 ${
+                className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition-colors duration-150 ${
                   isCurrent
-                    ? "border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--text-primary)]"
+                    ? "border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--ink)]"
                     : isDone
-                    ? "border-[var(--confirmed-border)] bg-[var(--confirmed-bg)] text-[var(--confirmed)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[var(--text-muted)]"
+                    ? "border-[var(--confirmed-border)] bg-[var(--confirmed-tint)] text-[var(--confirmed-text)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-page)] text-[var(--text-muted)]"
                 }`}
               >
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs ${
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold ${
                     isCurrent
-                      ? "bg-blue-500/25 text-blue-200"
+                      ? "bg-[var(--accent)] text-white"
                       : isDone
-                      ? "bg-emerald-500/20 text-[var(--confirmed)]"
-                      : "bg-slate-800 text-[var(--text-muted)]"
+                      ? "bg-[var(--confirmed)] text-white"
+                      : "bg-[var(--border-default)] text-[var(--text-secondary)]"
                   }`}
                 >
                   {isDone ? "✓" : index + 1}
@@ -78,23 +81,20 @@ export function AnalysisLoadingSteps() {
         </ol>
       </div>
 
-      {/* Skeleton placeholders for incoming results */}
+      {/* Shimmer skeleton placeholders */}
       <div
         aria-hidden="true"
-        className="space-y-3 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-raised)]/60 p-5"
+        className="space-y-3 rounded-[var(--radius-card-lg)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-5"
       >
-        <div className="h-4 w-44 rounded bg-slate-800/80" />
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        <div className="skeleton-shimmer h-5 w-48 rounded-lg" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-14 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]"
-            />
+            <div key={i} className="skeleton-shimmer h-20 rounded-2xl" />
           ))}
         </div>
-        <div className="space-y-2 pt-2">
-          <div className="h-20 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]" />
-          <div className="h-20 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]" />
+        <div className="space-y-2.5 pt-2">
+          <div className="skeleton-shimmer h-24 rounded-2xl" />
+          <div className="skeleton-shimmer h-24 rounded-2xl" />
         </div>
       </div>
     </div>
