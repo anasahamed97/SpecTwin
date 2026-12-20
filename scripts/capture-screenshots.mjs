@@ -32,12 +32,20 @@ async function main() {
   await page.getByRole("button", { name: "Analyse Request" }).click();
 
   // Wait for analysis results to finish loading (live AI call)
-  await page.getByRole("tab", { name: /Requirements/i }).waitFor({
+  await page.getByRole("tab", { name: "Overview" }).waitFor({
     timeout: 60_000,
   });
   await page.waitForTimeout(400);
 
+  // Overview tab (desktop)
+  await page.screenshot({
+    path: path.join(OUT_DIR, "02-overview-desktop.png"),
+    fullPage: true,
+  });
+
   // 2. Analysis / Requirements tab
+  await page.getByRole("tab", { name: /Requirements/i }).click();
+  await page.waitForTimeout(300);
   await page.screenshot({
     path: path.join(OUT_DIR, "02-requirements-analysis.png"),
     fullPage: true,
@@ -93,8 +101,16 @@ async function main() {
     fullPage: false,
   });
 
-  // 9. Mobile view (375px) - Analysis / Requirements tab
+  // 9. Mobile view (375px) - Overview tab
   await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: path.join(OUT_DIR, "09-mobile-overview.png"),
+    fullPage: false,
+  });
+
+  // 9b. Mobile view (375px) - Analysis / Requirements tab
   await page.getByRole("tab", { name: /Requirements/i }).click();
   await page.waitForTimeout(300);
   await page.screenshot({
