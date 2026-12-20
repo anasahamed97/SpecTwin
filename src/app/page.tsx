@@ -19,7 +19,7 @@ export default function Home() {
             </div>
           </div>
           <span className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 font-mono text-xs text-slate-300">
-            Stage 4 · Editable Brief
+            CodeUnited India 2026 · Round 2
           </span>
         </div>
       </header>
