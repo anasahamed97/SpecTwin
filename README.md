@@ -119,6 +119,30 @@ It prints only HTTP status, model used, fallback status, duration, and evidence 
 
 ## Screenshots
 
-- _Placeholder: Workspace input & side-by-side analysis results (desktop)_
-- _Placeholder: Editable 9-section Project Brief tab with Copy Brief toast_
-- _Placeholder: Mobile stacked layout (375px viewport)_
+### Input Screen (Desktop, 1440×900)
+![SpecTwin Input Screen](docs/screenshots/01-input-screen.png)
+
+### Requirements Analysis Tab
+![Requirements Analysis](docs/screenshots/02-requirements-analysis.png)
+
+### Ambiguities Tab
+![Ambiguities](docs/screenshots/03-ambiguities.png)
+
+### Missing Decisions Tab
+![Missing Decisions](docs/screenshots/04-missing-decisions.png)
+
+### Client Questions Tab
+![Client Questions](docs/screenshots/05-client-questions.png)
+
+### Deliverables Tab
+![Deliverables](docs/screenshots/06-deliverables.png)
+
+### Project Brief Tab
+![Project Brief](docs/screenshots/07-project-brief.png)
+
+### Copy Brief Success Toast
+![Copy Brief Success Toast](docs/screenshots/08-copy-brief-toast.png)
+
+### Mobile Views (375×812)
+![Mobile Analysis View](docs/screenshots/09-mobile-analysis.png)
+![Mobile Project Brief View](docs/screenshots/10-mobile-brief.png)
