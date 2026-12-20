@@ -1,0 +1,30 @@
+# Dependencies & build output (rebuilt on Vercel)
+node_modules
+.next
+out
+build
+
+# Local environment files (configure env vars in Vercel Project Settings)
+.env*
+!.env.example
+
+# Version control & local metadata
+.git
+.vercel
+*.tsbuildinfo
+
+# Tests & Playwright artifacts (not needed for production build)
+coverage
+e2e
+playwright.config.ts
+playwright-report
+test-results
+vitest.config.ts
+**/*.test.ts
+**/*.spec.ts
+
+# Docs, screenshots & dev helper scripts
+docs
+scripts
+README.md
+AGENTS.md
