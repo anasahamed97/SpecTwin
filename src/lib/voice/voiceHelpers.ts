@@ -182,20 +182,35 @@ export function appendTranscriptWithLimit(
   };
 }
 
+export function isBraveBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return Boolean((navigator as { brave?: unknown }).brave);
+}
+
 /**
  * Converts Web Speech API error codes into plain-language messages.
  */
-export function mapRecognitionError(errorCode: string): string {
+export function mapRecognitionError(
+  errorCode: string,
+  options: { isBrave?: boolean } = {}
+): string {
+  const isBrave = options.isBrave ?? isBraveBrowser();
+
   switch (errorCode) {
+    case "network":
+    case "service-not-allowed": {
+      const base =
+        "Voice input needs your browser's speech service, which isn't reachable right now. This can happen in Brave, on some VPNs or work networks, or when online speech recognition is turned off. You can still type or paste your request.";
+      return isBrave
+        ? `${base} Brave blocks browser speech recognition. Try Chrome or Edge.`
+        : base;
+    }
     case "not-allowed":
-    case "service-not-allowed":
       return "Microphone permission was denied. Allow microphone access in your browser settings and try again.";
     case "audio-capture":
       return "No microphone was detected. Connect a microphone and try again.";
     case "no-speech":
       return "No speech was detected. Click the microphone and try speaking again.";
-    case "network":
-      return "Speech recognition had a network error. Check your connection and try again.";
     case "aborted":
       return "Voice input was stopped.";
     case "language-not-supported":

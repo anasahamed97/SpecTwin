@@ -74,6 +74,7 @@ export function useSpeechRecognition({
     DEFAULT_VOICE_LANGUAGE
   );
   const [status, setStatus] = useState<RecognitionStatus>("idle");
+  const [hasError, setHasError] = useState(false);
   const [interimPreview, setInterimPreview] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -228,6 +229,7 @@ export function useSpeechRecognition({
     committedIndicesRef.current = new Set();
     pendingFinalsRef.current = [];
     setInterimPreview("");
+    setHasError(false);
     setStatusMessage("Listening… speak your project request.");
 
     let recognition: SpeechRecognitionInstanceLike;
@@ -301,7 +303,9 @@ export function useSpeechRecognition({
         setInterimPreview("");
         return;
       }
-      setStatus("error");
+      console.warn("[SpecTwin voice] SpeechRecognition error:", event.error);
+      setHasError(true);
+      setStatus("idle");
       setStatusMessage(mapRecognitionError(event.error));
       setInterimPreview("");
     };
@@ -319,7 +323,9 @@ export function useSpeechRecognition({
         return;
       }
 
-      setStatus((prev) => (prev === "error" ? "error" : "idle"));
+      // Always return to idle so the mic button is immediately usable again
+      // (statusMessage remains visible to explain any error).
+      setStatus("idle");
       if (!hitLimit) {
         setStatusMessage((prev) =>
           prev === "Listening… speak your project request."
@@ -356,6 +362,7 @@ export function useSpeechRecognition({
     language,
     setLanguage,
     status,
+    hasError,
     interimPreview,
     statusMessage,
     toggleListening,

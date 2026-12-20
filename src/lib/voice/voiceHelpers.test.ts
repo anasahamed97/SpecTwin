@@ -6,6 +6,7 @@ import {
   chunkTextIntoSentences,
   dedupeFinalResults,
   detectSpeechTextLanguage,
+  mapRecognitionError,
   markdownToSpeechText,
   selectPreferredVoice,
 } from "./voiceHelpers";
@@ -226,5 +227,26 @@ describe("selectPreferredVoice", () => {
     const hindiText = "एक आधुनिक ऑनलाइन शॉपिंग वेबसाइट बनाएं";
     expect(detectSpeechTextLanguage(hindiText)).toBe("hi");
     expect(selectPreferredVoice(voices, hindiText)?.lang).toBe("hi-IN");
+  });
+});
+
+describe("mapRecognitionError", () => {
+  it("returns friendly network/service-not-allowed message without raw codes", () => {
+    const networkMsg = mapRecognitionError("network", { isBrave: false });
+    const serviceMsg = mapRecognitionError("service-not-allowed", {
+      isBrave: false,
+    });
+    expect(networkMsg).toContain(
+      "Voice input needs your browser's speech service, which isn't reachable right now."
+    );
+    expect(networkMsg).not.toContain("Brave blocks browser speech recognition");
+    expect(serviceMsg).toBe(networkMsg);
+  });
+
+  it("adds Brave-specific guidance when running in Brave", () => {
+    const msg = mapRecognitionError("network", { isBrave: true });
+    expect(msg).toContain(
+      "Brave blocks browser speech recognition. Try Chrome or Edge."
+    );
   });
 });
